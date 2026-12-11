@@ -5,7 +5,7 @@ export interface CommandItem {
   id: string;
   title: string;
   subtitle: string;
-  category: 'AI & Analysis' | 'Simulation & IaC' | 'Documentation' | 'Canvas & Export' | 'History';
+  category: 'AI & Analysis' | 'Simulation & IaC' | 'Documentation' | 'Canvas & Export' | 'History' | 'Architecture Lenses';
   icon: React.ReactNode;
   shortcut?: string;
   action: () => void;

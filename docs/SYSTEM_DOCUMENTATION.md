@@ -1,13 +1,13 @@
-# vish.al Intelligent Architecture Studio — Complete System Documentation & Visual Guide
+# vish.al — Intelligent Architecture Studio — Complete System Documentation & Visual Guide
 
-Welcome to the comprehensive technical documentation for **`vish.al` Intelligent Architecture Studio**. This document provides an elaborated breakdown of the architectural redesign of Draw.io, its pastel navigation hierarchy, AI toolchain, security and resilience linters, FinOps cost modeling, SLA and latency calculators, and standalone interactive exports.
+Welcome to the comprehensive technical documentation for **`vish.al` (Intelligent Architecture Studio)**. This document provides an elaborated breakdown of the architectural redesign of Draw.io, its pastel navigation hierarchy, AI toolchain, security and resilience linters, FinOps cost modeling, SLA and latency calculators, and standalone interactive exports.
 
 ---
 
 ## Table of Contents
 1. [Executive Overview & Vision](#1-executive-overview--vision)
 2. [Redesign & Studio UI Architecture](#2-redesign--studio-ui-architecture)
-   - [2.1 Brand Identity & Twinkling AI Logo](#21-brand-identity--twinkling-ai-logo)
+   - [2.1 Brand Identity & Superscript Twinkling Logo](#21-brand-identity--superscript-twinkling-logo)
    - [2.2 Workspace Tabs, Renaming & Auto-Save](#22-workspace-tabs-renaming--auto-save)
    - [2.3 Pastel-Themed Navigation System](#23-pastel-themed-navigation-system)
    - [2.4 Draw.io Native Menu & Toolbar Preservation](#24-drawio-native-menu--toolbar-preservation)
@@ -38,7 +38,7 @@ Welcome to the comprehensive technical documentation for **`vish.al` Intelligent
 
 ## 1. Executive Overview & Vision
 
-**`vish.al` Intelligent Architecture Studio** transforms traditional, passive diagramming into an active, intelligent software engineering workbench. Beyond standard vector drawing, the studio continuously analyzes diagrams to deliver:
+**`vish.al — Intelligent Architecture Studio`** transforms traditional, passive diagramming into an active, intelligent software engineering workbench. Beyond standard vector drawing, the studio continuously analyzes diagrams to deliver:
 - **Instant AI Synthesis:** Sketch-to-diagram, natural language prompts, and conversational diagram iteration.
 - **Reliability Engineering:** Serial composite availability ($A = \prod A_i$), tail-latency profiling (P50/P95/P99), and critical bottleneck detection.
 - **Architectural Linting:** Automated checks for Zero-Trust boundaries, single points of failure (SPOF), and SOLID principles.
@@ -53,10 +53,10 @@ Welcome to the comprehensive technical documentation for **`vish.al` Intelligent
 
 ### 2.1 Brand Identity & Twinkling AI Logo
 The header was elevated with a prominent branding layer:
-- **Brand Emblem:** The `vish.al` badge features a high-contrast cloud architecture symbol with embedded AI sparkle motifs.
-- **Brand Typography:** Bold `vish.al` headline with a gold-sparkle twinkling indicator (`AI`) and the subtitle:
-  `Intelligent Architecture Studio`
-- **Proportional Scaling:** Double-sized brand container seamlessly integrated without overlapping canvas tools.
+- **Brand Emblem:** The official high-contrast `vish.al` emblem (`public/logo.jpg`).
+- **Brand Typography:** Bold `vish.al` headline with a warm amber twinkling indicator (`Sparkles` + animated ping beacon) and the subtitle:
+  `INTELLIGENT ARCHITECTURE STUDIO`
+- **Proportional Scaling:** Seamlessly integrated without overlapping canvas tools, tabs, or menus.
 
 ### 2.2 Workspace Tabs, Renaming & Auto-Save
 - **Editable Diagram Titles:** Click directly on the title tab (e.g. `Untitled Diagram`) to rename it with immediate persistence.
@@ -228,6 +228,8 @@ Maps architectural assets to the Microsoft STRIDE framework:
 ---
 
 ### 4.8 Architecture to AI Prompt Engine (Reverse Engineering)
+![Architecture to AI Prompt Modal](screenshots/17_reverse_prompt_modal.png)
+
 - **Zero-Ambiguity Reverse Prompting:** Inspects the active canvas diagram (nodes, spatial orientation, tiers, directed connector hops, labels) and generates a structured, reproducible natural language prompt.
 - **Reproducibility Guarantee:** Feeding this exact prompt into any LLM (or the built-in "Prompt to Architecture" generator) reproduces the exact same architecture design with high fidelity.
 - **RFC Technical Specification:** Automatically generates a comprehensive Markdown specification containing Component Inventory, Interaction Matrix Table, and non-functional requirements.
@@ -237,6 +239,8 @@ Maps architectural assets to the Microsoft STRIDE framework:
 ---
 
 ### 4.9 Icon Beautifier & Web-Augmented Brand Logo Engine
+![Icon Beautifier Modal](screenshots/16_icon_beautifier_modal.png)
+
 The Icon Beautifier upgrades generic diagrams into polished, production-grade cloud architecture blueprints by replacing standard rectangle and cylinder boxes with official cloud and tech vendor stencils.
 
 ```mermaid
@@ -279,6 +283,8 @@ Provides clean, consistent canvas layouts with mathematical collision prevention
 ---
 
 ### 4.11 Conversational Diagram Copilot & Directional Grammar
+![Conversational Diagram Copilot](screenshots/18_diagram_copilot.png)
+
 The Conversational Copilot translates natural language instructions into precise Draw.io canvas edits:
 - **Fuzzy Anchor Resolution:** Queries like `"Add Catalog to display Error..."` automatically fuzzy-match the target node `"Display Error & Increment Attempts"`, avoiding failed lookups due to partial names.
 - **Natural Language Directional Grammar:** 
@@ -329,5 +335,5 @@ sequenceDiagram
 
 ---
 
-*Documentation compiled and maintained for vish.al Intelligent Architecture Studio.*
+*Documentation compiled and maintained for vish.al — Intelligent Architecture Studio.*
 

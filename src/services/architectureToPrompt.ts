@@ -1,5 +1,6 @@
 import { extractTopologyFromXml } from './architectureAuditor';
 import { repairAndParseJson } from './jsonRepair';
+import { resolveApiCredentials, buildGeminiUrlAndHeaders } from './apiKeyService';
 
 export interface ArchitectureTier {
   name: string;
@@ -453,13 +454,18 @@ export async function generateReversePromptFromDiagram(
 
   const deterministicResult = synthesizeDeterministicPrompt(topology);
 
-  const envKey = (import.meta as unknown as { env?: { VITE_GEMINI_API_KEY?: string } })?.env?.VITE_GEMINI_API_KEY || '';
-  const storedKey = (typeof localStorage !== 'undefined' ? localStorage.getItem('GEMINI_API_KEY') : '') || '';
-  const cleanStored = storedKey.includes('AIzaSyBCdBG4Cu') ? '' : storedKey;
-  const cleanPassed = apiKey && !apiKey.includes('AIzaSyBCdBG4Cu') ? apiKey : '';
-  const keyToUse = cleanPassed || envKey || cleanStored;
+  // Check Gemini API key / Proxy
+  let keyToUse = '';
+  let proxyUrl = '';
+  try {
+    const creds = await resolveApiCredentials(apiKey);
+    keyToUse = creds.key;
+    proxyUrl = creds.proxyUrl;
+  } catch {
+    return deterministicResult;
+  }
 
-  if (!keyToUse.trim()) {
+  if (!keyToUse.trim() && !proxyUrl) {
     return deterministicResult;
   }
 
@@ -514,29 +520,25 @@ DO NOT output markdown backticks around the JSON. Output only raw JSON.`;
 
   for (const model of candidateModels) {
     try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-          keyToUse.trim()
-        )}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [
-              {
-                role: 'user',
-                parts: [{ text: promptInstructions }],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.1,
-              responseMimeType: 'application/json',
-              maxOutputTokens: 16384,
+      const { url, headers } = buildGeminiUrlAndHeaders(model, keyToUse, proxyUrl);
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: promptInstructions }],
             },
-            signal: AbortSignal.timeout(60000),
-          }),
-        }
-      );
+          ],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+            maxOutputTokens: 16384,
+          },
+          signal: AbortSignal.timeout(60000),
+        }),
+      });
 
       if (!response.ok) continue;
 

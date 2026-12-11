@@ -1,3 +1,6 @@
+import { SNOWFLAKE_LOGO_BASE64, SNOWFLAKE_DRAWIO_STYLE_IMAGE } from './snowflakeLogoBase64';
+import { resolveApiCredentials, buildGeminiUrlAndHeaders } from './apiKeyService';
+
 export interface IconMatchItem {
   id: string;
   originalLabel: string;
@@ -12,6 +15,32 @@ export interface IconMatchItem {
   logoUrl?: string;
   source: 'local' | 'web';
   selected: boolean;
+}
+
+export const SNOWFLAKE_SVG_DATA_URI = SNOWFLAKE_LOGO_BASE64;
+
+export interface AvailableIconOption {
+  key: string;
+  name: string;
+  provider: IconMatchItem['provider'];
+  badgeColor: string;
+  category: string;
+  style: string;
+  logoUrl?: string;
+  targetW: number;
+  targetH: number;
+}
+
+/**
+ * Formats a style string to ensure draw.io compatibility:
+ * Converts any data:image/<type>;base64,<data> into Draw.io's native syntax:
+ * data:image/<type>,<data> (stripping ';base64')
+ * Draw.io splits styles by ';'. By removing the internal semicolon, mxGraph won't truncate the data URI.
+ * Draw.io's postProcessCellStyle automatically re-injects ';base64' at render time.
+ */
+export function formatDrawioStyle(style: string): string {
+  if (!style) return '';
+  return style.replace(/image=data:image\/([^;]+);base64,/g, 'image=data:image/$1,');
 }
 
 interface IconDefinition {
@@ -282,8 +311,8 @@ const ICON_DEFINITIONS: IconDefinition[] = [
     badgeColor: '#29B5E8',
     category: 'Analytics Warehouse',
     pattern: /\bsnowflake\b/i,
-    style: 'shape=image;image=https://cdn.simpleicons.org/snowflake/29B5E8;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
-    logoUrl: 'https://cdn.simpleicons.org/snowflake/29B5E8',
+    style: `shape=image;verticalLabelPosition=bottom;verticalAlign=top;imageAspect=0;aspect=fixed;image=${SNOWFLAKE_DRAWIO_STYLE_IMAGE};`,
+    logoUrl: SNOWFLAKE_LOGO_BASE64,
     width: 60,
     height: 60,
   },
@@ -525,6 +554,400 @@ const ICON_DEFINITIONS: IconDefinition[] = [
 ];
 
 /**
+ * Universal Catalog of Available Official Icons for manual icon replacement and selection.
+ * Enables users to override or fix any misidentified component with 1 click.
+ */
+export const ALL_AVAILABLE_ICONS: AvailableIconOption[] = [
+  // --- Reset to Box Option ---
+  {
+    key: 'reset-box',
+    name: 'Standard Box (Remove Icon)',
+    provider: 'Web',
+    badgeColor: '#64748B',
+    category: 'Default Component',
+    style: 'reset',
+    targetW: 120,
+    targetH: 60,
+  },
+  // --- Databases & Analytics ---
+  {
+    key: 'snowflake',
+    name: 'Snowflake Data Warehouse',
+    provider: 'Database',
+    badgeColor: '#29B5E8',
+    category: 'Analytics Warehouse',
+    style: `shape=image;verticalLabelPosition=bottom;verticalAlign=top;imageAspect=0;aspect=fixed;image=${SNOWFLAKE_DRAWIO_STYLE_IMAGE};`,
+    logoUrl: SNOWFLAKE_LOGO_BASE64,
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'dynamodb',
+    name: 'AWS DynamoDB',
+    provider: 'AWS',
+    badgeColor: '#3B48CC',
+    category: 'NoSQL Database',
+    style: 'shape=mxgraph.aws4.dynamodb;fillColor=#3B48CC;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'postgres',
+    name: 'PostgreSQL Database',
+    provider: 'Database',
+    badgeColor: '#336791',
+    category: 'Relational Database',
+    style: 'shape=image;image=https://cdn.simpleicons.org/postgresql/336791;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    logoUrl: 'https://cdn.simpleicons.org/postgresql/336791',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'redis',
+    name: 'Redis In-Memory Cache',
+    provider: 'Database',
+    badgeColor: '#DC382D',
+    category: 'Cache & Key-Value',
+    style: 'shape=image;image=https://cdn.simpleicons.org/redis/DC382D;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    logoUrl: 'https://cdn.simpleicons.org/redis/DC382D',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'kafka',
+    name: 'Apache Kafka Event Cluster',
+    provider: 'DevOps',
+    badgeColor: '#231F20',
+    category: 'Distributed Streaming',
+    style: 'shape=image;image=https://cdn.simpleicons.org/apachekafka/231F20;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    logoUrl: 'https://cdn.simpleicons.org/apachekafka/231F20',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'mongodb',
+    name: 'MongoDB Document DB',
+    provider: 'Database',
+    badgeColor: '#47A248',
+    category: 'Document Database',
+    style: 'shape=image;image=https://cdn.simpleicons.org/mongodb/47A248;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    logoUrl: 'https://cdn.simpleicons.org/mongodb/47A248',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'opensearch',
+    name: 'OpenSearch / Elasticsearch',
+    provider: 'Database',
+    badgeColor: '#005571',
+    category: 'Search Engine',
+    style: 'shape=image;image=https://cdn.simpleicons.org/opensearch/005571;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    logoUrl: 'https://cdn.simpleicons.org/opensearch/005571',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'bigquery',
+    name: 'Google BigQuery',
+    provider: 'GCP',
+    badgeColor: '#4285F4',
+    category: 'Analytics Warehouse',
+    style: 'shape=mxgraph.gcp2.bigquery;fillColor=#4285F4;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  // --- AWS Infrastructure ---
+  {
+    key: 's3',
+    name: 'AWS S3 Bucket',
+    provider: 'AWS',
+    badgeColor: '#7AA116',
+    category: 'Object Storage',
+    style: 'shape=mxgraph.aws4.bucket_with_objects;fillColor=#7AA116;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'lambda',
+    name: 'AWS Lambda',
+    provider: 'AWS',
+    badgeColor: '#ED7100',
+    category: 'Serverless Compute',
+    style: 'shape=mxgraph.aws4.lambda;fillColor=#ED7100;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'ec2',
+    name: 'AWS EC2 Instance',
+    provider: 'AWS',
+    badgeColor: '#ED7100',
+    category: 'Compute',
+    style: 'shape=mxgraph.aws4.instance;fillColor=#ED7100;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'rds',
+    name: 'AWS RDS Database',
+    provider: 'AWS',
+    badgeColor: '#3B48CC',
+    category: 'Relational Database',
+    style: 'shape=mxgraph.aws4.rds;fillColor=#3B48CC;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'apigw',
+    name: 'AWS API Gateway',
+    provider: 'AWS',
+    badgeColor: '#E7157B',
+    category: 'API Management',
+    style: 'shape=mxgraph.aws4.api_gateway;fillColor=#E7157B;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'cloudfront',
+    name: 'AWS CloudFront CDN',
+    provider: 'AWS',
+    badgeColor: '#8C4FFF',
+    category: 'CDN & Edge',
+    style: 'shape=mxgraph.aws4.cloudfront;fillColor=#8C4FFF;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'sqs',
+    name: 'AWS SQS Message Queue',
+    provider: 'AWS',
+    badgeColor: '#E7157B',
+    category: 'Message Queue',
+    style: 'shape=mxgraph.aws4.sqs;fillColor=#E7157B;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'sns',
+    name: 'AWS SNS Notifications',
+    provider: 'AWS',
+    badgeColor: '#E7157B',
+    category: 'Pub/Sub Messaging',
+    style: 'shape=mxgraph.aws4.sns;fillColor=#E7157B;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'ecs',
+    name: 'AWS ECS / Fargate',
+    provider: 'AWS',
+    badgeColor: '#ED7100',
+    category: 'Container Orchestration',
+    style: 'shape=mxgraph.aws4.ecs;fillColor=#ED7100;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'waf',
+    name: 'AWS WAF / Shield',
+    provider: 'AWS',
+    badgeColor: '#ED7100',
+    category: 'Web Security & Firewall',
+    style: 'shape=mxgraph.aws4.waf;fillColor=#ED7100;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'eventbridge',
+    name: 'AWS EventBridge',
+    provider: 'AWS',
+    badgeColor: '#E7157B',
+    category: 'Serverless Event Bus',
+    style: 'shape=mxgraph.aws4.eventbridge;fillColor=#E7157B;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'cloudwatch',
+    name: 'AWS CloudWatch Telemetry',
+    provider: 'AWS',
+    badgeColor: '#E7157B',
+    category: 'Observability & Logs',
+    style: 'shape=mxgraph.aws4.cloudwatch;fillColor=#E7157B;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'elasticache',
+    name: 'AWS ElastiCache',
+    provider: 'AWS',
+    badgeColor: '#3B48CC',
+    category: 'In-Memory Cache',
+    style: 'shape=mxgraph.aws4.elasticache;fillColor=#3B48CC;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'kinesis',
+    name: 'AWS Kinesis Stream',
+    provider: 'AWS',
+    badgeColor: '#8C4FFF',
+    category: 'Data Streaming',
+    style: 'shape=mxgraph.aws4.kinesis;fillColor=#8C4FFF;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  // --- GCP & Azure ---
+  {
+    key: 'gcp-pubsub',
+    name: 'Google Cloud Pub/Sub',
+    provider: 'GCP',
+    badgeColor: '#4285F4',
+    category: 'Messaging',
+    style: 'shape=mxgraph.gcp2.cloud_pubsub;fillColor=#4285F4;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'gcp-run',
+    name: 'Google Cloud Run',
+    provider: 'GCP',
+    badgeColor: '#4285F4',
+    category: 'Serverless Containers',
+    style: 'shape=mxgraph.gcp2.cloud_run;fillColor=#4285F4;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'gcp-storage',
+    name: 'Google Cloud Storage',
+    provider: 'GCP',
+    badgeColor: '#4285F4',
+    category: 'Object Storage',
+    style: 'shape=mxgraph.gcp2.cloud_storage;fillColor=#4285F4;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'azure-cosmos',
+    name: 'Azure Cosmos DB',
+    provider: 'Azure',
+    badgeColor: '#0078D4',
+    category: 'Distributed NoSQL',
+    style: 'shape=mxgraph.azure.cosmos_db;fillColor=#0078D4;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'azure-blob',
+    name: 'Azure Blob Storage',
+    provider: 'Azure',
+    badgeColor: '#0078D4',
+    category: 'Object Storage',
+    style: 'shape=mxgraph.azure.blob_storage;fillColor=#0078D4;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'azure-aks',
+    name: 'Azure AKS Cluster',
+    provider: 'Azure',
+    badgeColor: '#0078D4',
+    category: 'Managed Kubernetes',
+    style: 'shape=mxgraph.azure.aks;fillColor=#0078D4;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  // --- DevOps & Containers ---
+  {
+    key: 'docker',
+    name: 'Docker Engine',
+    provider: 'DevOps',
+    badgeColor: '#2496ED',
+    category: 'Containers',
+    style: 'shape=image;image=https://cdn.simpleicons.org/docker/2496ED;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    logoUrl: 'https://cdn.simpleicons.org/docker/2496ED',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'k8s-pod',
+    name: 'Kubernetes Pod',
+    provider: 'Kubernetes',
+    badgeColor: '#326CE5',
+    category: 'Containers',
+    style: 'shape=mxgraph.kubernetes.pod;fillColor=#326CE5;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'k8s-svc',
+    name: 'Kubernetes Service',
+    provider: 'Kubernetes',
+    badgeColor: '#326CE5',
+    category: 'Networking',
+    style: 'shape=mxgraph.kubernetes.service;fillColor=#326CE5;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+  // --- SaaS & Third-Party Platforms ---
+  {
+    key: 'cloudflare',
+    name: 'Cloudflare CDN & WAF',
+    provider: 'SaaS',
+    badgeColor: '#F38020',
+    category: 'Edge & CDN',
+    style: 'shape=image;image=https://cdn.simpleicons.org/cloudflare/F38020;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    logoUrl: 'https://cdn.simpleicons.org/cloudflare/F38020',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'stripe',
+    name: 'Stripe Payments',
+    provider: 'SaaS',
+    badgeColor: '#635BFF',
+    category: 'Payment Processing',
+    style: 'shape=image;image=https://cdn.simpleicons.org/stripe/635BFF;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    logoUrl: 'https://cdn.simpleicons.org/stripe/635BFF',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'datadog',
+    name: 'Datadog Observability',
+    provider: 'DevOps',
+    badgeColor: '#632CA6',
+    category: 'APM & Monitoring',
+    style: 'shape=image;image=https://cdn.simpleicons.org/datadog/6366F1;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    logoUrl: 'https://cdn.simpleicons.org/datadog/6366F1',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'grafana',
+    name: 'Grafana Dashboards',
+    provider: 'DevOps',
+    badgeColor: '#F46800',
+    category: 'Visualization',
+    style: 'shape=image;image=https://cdn.simpleicons.org/grafana/F46800;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    logoUrl: 'https://cdn.simpleicons.org/grafana/F46800',
+    targetW: 60,
+    targetH: 60,
+  },
+  {
+    key: 'web-client',
+    name: 'Web Client / Browser',
+    provider: 'Web',
+    badgeColor: '#2563EB',
+    category: 'Client & Frontend',
+    style: 'shape=mxgraph.aws4.client;fillColor=#2563EB;strokeColor=none;verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;',
+    targetW: 60,
+    targetH: 60,
+  },
+];
+
+/**
  * Checks whether an element is a background grouping container box or boundary banner.
  * Containers and rail banners must NEVER have their shapes or geometry altered.
  */
@@ -549,18 +972,29 @@ function isContainerOrBanner(cell: Element): boolean {
   return false;
 }
 
+export interface DetectIconOptions {
+  forceRescan?: boolean;
+  includeMapped?: boolean;
+}
+
 /**
  * Scans the current Draw.io diagram XML and detects nodes matching cloud infrastructure
  * and third-party systems using the local fast-path catalog.
  */
-export function detectIconMatches(xml: string): IconMatchItem[] {
+export function detectIconMatches(xml: string, options: DetectIconOptions = {}): IconMatchItem[] {
   if (!xml || (!xml.includes('<mxGraphModel') && !xml.includes('<diagram'))) {
     return [];
   }
 
+  const { forceRescan = false, includeMapped = false } = options;
+  const allowAll = forceRescan || includeMapped;
+
   const parser = new DOMParser();
   const doc = parser.parseFromString(xml, 'text/xml');
-  const vertexElements = Array.from(doc.querySelectorAll('mxCell[vertex="1"]'));
+  const allCells = Array.from(doc.querySelectorAll('mxCell'));
+  const vertexElements = allCells.filter(
+    (c) => c.getAttribute('vertex') === '1' || (!c.getAttribute('edge') && c.querySelector('mxGeometry[width][height]'))
+  );
   const matches: IconMatchItem[] = [];
 
   for (const cell of vertexElements) {
@@ -569,7 +1003,12 @@ export function detectIconMatches(xml: string): IconMatchItem[] {
     const id = cell.getAttribute('id') || cell.parentElement?.getAttribute('id') || '';
     if (!id || id === '0' || id === '1') continue;
 
-    const rawValue = cell.getAttribute('value') || cell.getAttribute('label') || '';
+    const rawValue =
+      cell.getAttribute('value') ||
+      cell.getAttribute('label') ||
+      cell.parentElement?.getAttribute('label') ||
+      cell.parentElement?.getAttribute('value') ||
+      '';
     const cleanLabel = rawValue
       .replace(/<[^>]*>/g, '')
       .replace(/&#xa;/g, ' ')
@@ -578,13 +1017,24 @@ export function detectIconMatches(xml: string): IconMatchItem[] {
     if (!cleanLabel) continue;
 
     const currentStyle = cell.getAttribute('style') || '';
+    const hasExistingIcon =
+      currentStyle.includes('shape=mxgraph.') ||
+      currentStyle.includes('shape=image') ||
+      currentStyle.includes('image=');
 
+    // In normal mode, skip cells that already have an icon applied
+    if (!allowAll && hasExistingIcon) {
+      continue;
+    }
+
+    let matched = false;
     // Check against icon catalog
     for (const def of ICON_DEFINITIONS) {
       if (def.pattern.test(cleanLabel)) {
-        // Skip if already has this exact stencil icon shape or image
         const shapePart = def.style.split(';')[0];
-        if (currentStyle.includes(shapePart)) {
+        // If not in allowAll mode and already has this exact shape, skip
+        if (!allowAll && currentStyle.includes(shapePart)) {
+          matched = true;
           break;
         }
 
@@ -603,8 +1053,38 @@ export function detectIconMatches(xml: string): IconMatchItem[] {
           source: 'local',
           selected: true,
         });
+        matched = true;
         break; // matched best definition
       }
+    }
+
+    // In allowAll mode, if no pattern matched but the node has an existing icon shape,
+    // include it so the user can easily re-map, fix, or revert it!
+    if (allowAll && !matched && hasExistingIcon) {
+      let detectedTech = 'Configured Icon';
+      let detectedProvider: IconMatchItem['provider'] = 'Web';
+      if (currentStyle.includes('aws4')) detectedProvider = 'AWS';
+      else if (currentStyle.includes('gcp2')) detectedProvider = 'GCP';
+      else if (currentStyle.includes('azure')) detectedProvider = 'Azure';
+      else if (currentStyle.includes('snowflake')) {
+        detectedTech = 'Snowflake Data Warehouse';
+        detectedProvider = 'Database';
+      }
+
+      matches.push({
+        id,
+        originalLabel: cleanLabel,
+        matchedTechnology: detectedTech,
+        provider: detectedProvider,
+        currentStyle,
+        newStyle: currentStyle,
+        badgeColor: '#6366F1',
+        category: 'Configured Component',
+        targetW: 60,
+        targetH: 60,
+        source: 'local',
+        selected: false,
+      });
     }
   }
 
@@ -677,7 +1157,8 @@ const KNOWN_SAAS_TECH_BRANDS: Array<{
 export async function searchWebIcons(
   xml: string,
   existingMatches: IconMatchItem[] = [],
-  apiKey?: string
+  apiKey?: string,
+  forceRescan: boolean = false
 ): Promise<IconMatchItem[]> {
   if (!xml || (!xml.includes('<mxGraphModel') && !xml.includes('<diagram'))) {
     return [];
@@ -686,7 +1167,10 @@ export async function searchWebIcons(
   const matchedIds = new Set(existingMatches.map((m) => m.id));
   const parser = new DOMParser();
   const doc = parser.parseFromString(xml, 'text/xml');
-  const vertexElements = Array.from(doc.querySelectorAll('mxCell[vertex="1"]'));
+  const allCells = Array.from(doc.querySelectorAll('mxCell'));
+  const vertexElements = allCells.filter(
+    (c) => c.getAttribute('vertex') === '1' || (!c.getAttribute('edge') && c.querySelector('mxGeometry[width][height]'))
+  );
   const candidateNodes: { id: string; label: string; currentStyle: string }[] = [];
 
   for (const cell of vertexElements) {
@@ -694,7 +1178,12 @@ export async function searchWebIcons(
     const id = cell.getAttribute('id') || cell.parentElement?.getAttribute('id') || '';
     if (!id || id === '0' || id === '1' || matchedIds.has(id)) continue;
 
-    const rawValue = cell.getAttribute('value') || cell.getAttribute('label') || '';
+    const rawValue =
+      cell.getAttribute('value') ||
+      cell.getAttribute('label') ||
+      cell.parentElement?.getAttribute('label') ||
+      cell.parentElement?.getAttribute('value') ||
+      '';
     const cleanLabel = rawValue
       .replace(/<[^>]*>/g, '')
       .replace(/&#xa;/g, ' ')
@@ -703,13 +1192,15 @@ export async function searchWebIcons(
     if (!cleanLabel) continue;
 
     const currentStyle = cell.getAttribute('style') || '';
-    if (
-      currentStyle.includes('shape=mxgraph.aws4.') ||
-      currentStyle.includes('shape=mxgraph.gcp2.') ||
-      currentStyle.includes('shape=mxgraph.azure.') ||
-      currentStyle.includes('image=')
-    ) {
-      continue;
+    if (!forceRescan) {
+      if (
+        currentStyle.includes('shape=mxgraph.aws4.') ||
+        currentStyle.includes('shape=mxgraph.gcp2.') ||
+        currentStyle.includes('shape=mxgraph.azure.') ||
+        currentStyle.includes('image=')
+      ) {
+        continue;
+      }
     }
 
     candidateNodes.push({ id, label: cleanLabel, currentStyle });
@@ -735,10 +1226,16 @@ export async function searchWebIcons(
     if (matchedBrand) {
       const cleanHex = matchedBrand.badgeColor.replace('#', '');
       let logoUrl = '';
-      if (matchedBrand.slug) {
+      let drawioImg = '';
+      if (matchedBrand.slug === 'snowflake') {
+        logoUrl = SNOWFLAKE_LOGO_BASE64;
+        drawioImg = SNOWFLAKE_DRAWIO_STYLE_IMAGE;
+      } else if (matchedBrand.slug) {
         logoUrl = `https://cdn.simpleicons.org/${matchedBrand.slug}/${cleanHex}`;
+        drawioImg = logoUrl;
       } else if (matchedBrand.domain) {
         logoUrl = `https://t2.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://${matchedBrand.domain}&size=128`;
+        drawioImg = logoUrl;
       }
 
       discoveredMatches.push({
@@ -747,7 +1244,7 @@ export async function searchWebIcons(
         matchedTechnology: matchedBrand.tech,
         provider: matchedBrand.provider,
         currentStyle: node.currentStyle,
-        newStyle: `shape=image;image=${logoUrl};verticalLabelPosition=bottom;verticalAlign=top;align=center;html=1;`,
+        newStyle: `shape=image;verticalLabelPosition=bottom;verticalAlign=top;imageAspect=0;aspect=fixed;image=${drawioImg};`,
         badgeColor: matchedBrand.badgeColor,
         category: matchedBrand.category,
         targetW: 60,
@@ -765,14 +1262,18 @@ export async function searchWebIcons(
     return discoveredMatches;
   }
 
-  // Tier 3: AI + Web Search Grounding via Gemini
-  const envKey = (import.meta as unknown as { env?: { VITE_GEMINI_API_KEY?: string } })?.env?.VITE_GEMINI_API_KEY || '';
-  const storedKey = (typeof localStorage !== 'undefined' ? localStorage.getItem('GEMINI_API_KEY') : '') || '';
-  const cleanStored = storedKey.includes('AIzaSyBCdBG4Cu') ? '' : storedKey;
-  const cleanPassed = apiKey && !apiKey.includes('AIzaSyBCdBG4Cu') ? apiKey : '';
-  const keyToUse = cleanPassed || envKey || cleanStored;
+  // Tier 3: AI + Web Search Grounding via Gemini / Proxy
+  let keyToUse = '';
+  let proxyUrl = '';
+  try {
+    const creds = await resolveApiCredentials(apiKey);
+    keyToUse = creds.key;
+    proxyUrl = creds.proxyUrl;
+  } catch {
+    return discoveredMatches;
+  }
 
-  if (!keyToUse) {
+  if (!keyToUse && !proxyUrl) {
     return discoveredMatches;
   }
 
@@ -807,23 +1308,19 @@ Output only raw JSON, no markdown formatting.`;
 
   for (const model of candidateModels) {
     try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-          keyToUse.trim()
-        )}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: prompt }] }],
-            generationConfig: {
-              temperature: 0.1,
-              responseMimeType: 'application/json',
-            },
-          }),
-          signal: AbortSignal.timeout(18000),
-        }
-      );
+      const { url, headers } = buildGeminiUrlAndHeaders(model, keyToUse, proxyUrl);
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json',
+          },
+        }),
+        signal: AbortSignal.timeout(18000),
+      });
 
       if (!response.ok) continue;
       const data = await response.json();
@@ -915,15 +1412,53 @@ export function beautifyIconsInXml(
   }
 
   let updatedCount = 0;
-  const vertexElements = Array.from(doc.querySelectorAll('mxCell[vertex="1"]'));
+  const allCells = Array.from(doc.querySelectorAll('mxCell'));
+  const vertexElements = allCells.filter(
+    (c) => c.getAttribute('vertex') === '1' || (!c.getAttribute('edge') && c.querySelector('mxGeometry[width][height]'))
+  );
 
   for (const cell of vertexElements) {
     const id = cell.getAttribute('id') || cell.parentElement?.getAttribute('id') || '';
     const match = matchLookup.get(id);
     if (!match) continue;
 
-    // Update style with official stencil shape or brand image
-    cell.setAttribute('style', match.newStyle);
+    const isReset = match.newStyle === 'reset' || match.matchedTechnology.includes('Standard Box');
+
+    if (isReset) {
+      // Revert cell back to standard enterprise box
+      cell.setAttribute(
+        'style',
+        'rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#4F46E5;strokeWidth=1.5;align=center;verticalAlign=middle;'
+      );
+
+      const geo = cell.querySelector('mxGeometry');
+      if (geo) {
+        const origX = parseFloat(geo.getAttribute('x') || '100');
+        const origY = parseFloat(geo.getAttribute('y') || '100');
+        const origW = parseFloat(geo.getAttribute('width') || '60');
+        const origH = parseFloat(geo.getAttribute('height') || '60');
+
+        const centerX = origX + origW / 2;
+        const centerY = origY + origH / 2;
+
+        const newW = 120;
+        const newH = 60;
+        const newX = Math.round(centerX - newW / 2);
+        const newY = Math.round(centerY - newH / 2);
+
+        geo.setAttribute('x', String(newX));
+        geo.setAttribute('y', String(newY));
+        geo.setAttribute('width', String(newW));
+        geo.setAttribute('height', String(newH));
+      }
+
+      updatedCount++;
+      continue;
+    }
+
+    // Update style with Draw.io-safe formatting (stripping ;base64 so style strings don't split)
+    const safeStyle = formatDrawioStyle(match.newStyle);
+    cell.setAttribute('style', safeStyle);
 
     // Keep center coordinate perfectly anchored
     const geo = cell.querySelector('mxGeometry');

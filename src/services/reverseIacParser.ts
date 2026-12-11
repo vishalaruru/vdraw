@@ -1,5 +1,6 @@
 import { ExtractedDiagram, DiagramNode, DiagramEdge, ThemePreset } from '../types/diagram';
 import { synthesizeDrawioXml } from './diagramSynthesizer';
+import { resolveApiCredentials, buildGeminiUrlAndHeaders } from './apiKeyService';
 
 const REVERSE_IAC_INSTRUCTIONS = `You are a Principal DevOps and Infrastructure Architect.
 Convert the following Infrastructure as Code (Terraform HCL, Docker Compose YAML, or Kubernetes YAML) into a clean, modern architecture diagram layout.
@@ -41,13 +42,13 @@ export async function parseIacToDiagramXml(
   theme: ThemePreset = 'modern-indigo',
   apiKey?: string
 ): Promise<{ diagram: ExtractedDiagram; xml: string }> {
-  const envKey =
-    (import.meta as unknown as { env?: { VITE_GEMINI_API_KEY?: string } })?.env
-      ?.VITE_GEMINI_API_KEY || '';
-  const storedKey = (typeof localStorage !== "undefined" ? localStorage.getItem("GEMINI_API_KEY") : "") || "";
-  const cleanStored = storedKey.includes("AIzaSyBCdBG4Cu") ? "" : storedKey;
-  const cleanPassed = (apiKey && !apiKey.includes("AIzaSyBCdBG4Cu")) ? apiKey : "";
-  const keyToUse = cleanPassed || envKey || cleanStored;
+  const { key: keyToUse, proxyUrl, hasCredentials } = await resolveApiCredentials(apiKey);
+
+  if (!hasCredentials) {
+    const diagram = parseIacDeterministically(content, iacType);
+    const xml = synthesizeDrawioXml(diagram, theme);
+    return { diagram, xml };
+  }
 
   const candidateModels = [
     'gemini-3-flash-preview',
@@ -57,14 +58,11 @@ export async function parseIacToDiagramXml(
 
   for (const model of candidateModels) {
     try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-          keyToUse.trim()
-        )}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+      const { url, headers } = buildGeminiUrlAndHeaders(model, keyToUse, proxyUrl);
+      const response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
             contents: [
               {
                 role: 'user',

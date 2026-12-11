@@ -27,6 +27,7 @@ export const SlaLatencyModal: React.FC<SlaLatencyModalProps> = ({
 }) => {
   const [copied, setCopied] = useState(false);
   const [targetSla, setTargetSla] = useState<'99.9' | '99.99' | '99.999'>('99.99');
+  const [selectedIndicator, setSelectedIndicator] = useState<string>('all');
 
   if (!isOpen) return null;
 
@@ -134,11 +135,16 @@ ${report.recommendations.map((r) => `- ${r}`).join('\n')}
                 <span>P95 Request Latency</span>
                 <Gauge className="w-4 h-4 text-indigo-600" />
               </div>
-              <div className="text-2xl font-black text-indigo-950">
-                {report.criticalPath.totalP95Ms} <span className="text-sm font-semibold">ms</span>
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl font-black text-indigo-950">
+                  ~{report.criticalPath.probabilisticP95Ms || report.criticalPath.totalP95Ms} <span className="text-sm font-semibold">ms</span>
+                </span>
+                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-100 px-1.5 py-0.2 rounded" title="Derived using Central Limit root-sum-square variance across independent services">
+                  Probabilistic
+                </span>
               </div>
               <div className="text-[11px] text-indigo-700 font-medium mt-1">
-                P50: {report.criticalPath.totalP50Ms}ms • P99: {report.criticalPath.totalP99Ms}ms
+                P50: {report.criticalPath.totalP50Ms}ms • Serial Peak: {report.criticalPath.totalP95Ms}ms
               </div>
             </div>
 
@@ -208,15 +214,99 @@ ${report.recommendations.map((r) => `- ${r}`).join('\n')}
 
           {/* Critical Request Path Flow */}
           <div>
-            <div className="flex items-center justify-between mb-2.5">
+            <div className="flex items-center justify-between mb-2">
               <h3 className="text-sm font-bold text-slate-800 flex items-center gap-2">
                 <Zap className="w-4 h-4 text-amber-500" />
-                Critical Request Path & Latency Breakdown
+                Critical Request Path &amp; Latency Origin
               </h3>
               <span className="text-[11px] text-slate-500">
                 {report.criticalPath.pathHops.length} hops traced along ingress route
               </span>
             </div>
+
+            {/* Latency Origin Attribution Bar (External vs AWS Infra vs Compute vs Edge) */}
+            {report.indicatorBreakdown && report.indicatorBreakdown.length > 0 && (
+              <div className="mb-3 p-3 rounded-xl bg-white border border-slate-200/90 shadow-2xs space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-bold text-slate-700 uppercase tracking-wider text-[10px]">
+                    Latency Attribution by Infrastructure Origin
+                  </span>
+                  <span className="text-slate-400 text-[10px]">
+                    Where latency is consumed
+                  </span>
+                </div>
+
+                {/* Proportional Segmented Progress Bar */}
+                <div className="w-full h-2 rounded-full bg-slate-100 flex overflow-hidden">
+                  {report.indicatorBreakdown.map((item) => (
+                    <div
+                      key={item.type}
+                      style={{ width: `${Math.max(5, item.percentage)}%` }}
+                      className={`h-full transition-all ${
+                        item.type === 'external'
+                          ? 'bg-purple-500'
+                          : item.type === 'aws_infra'
+                          ? 'bg-amber-500'
+                          : item.type === 'compute_app'
+                          ? 'bg-emerald-500'
+                          : 'bg-blue-500'
+                      }`}
+                      title={`${item.label}: ${item.totalP95Ms}ms (${item.percentage}%)`}
+                    />
+                  ))}
+                </div>
+
+                {/* Origin Attribution Pill Breakdown */}
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  {report.indicatorBreakdown.map((item) => (
+                    <div
+                      key={item.type}
+                      className={`px-2.5 py-1 rounded-lg border text-xs font-semibold flex items-center gap-1.5 ${item.badgeClass}`}
+                    >
+                      <span>{item.icon}</span>
+                      <span className="font-bold">{item.label}:</span>
+                      <span>{item.totalP95Ms} ms</span>
+                      <span className="text-[10px] font-extrabold opacity-75">
+                        ({item.percentage}%)
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Filter Tabs by Indicator */}
+            {report.criticalPath.pathHops.length > 0 && (
+              <div className="flex items-center gap-1.5 mb-2.5 overflow-x-auto pb-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setSelectedIndicator('all')}
+                  className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
+                    selectedIndicator === 'all'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  All Components ({report.criticalPath.pathHops.length})
+                </button>
+                {report.indicatorBreakdown?.map((ind) => (
+                  <button
+                    key={ind.type}
+                    type="button"
+                    onClick={() => setSelectedIndicator(ind.type)}
+                    className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer flex items-center gap-1 border ${
+                      selectedIndicator === ind.type
+                        ? 'bg-slate-900 text-white border-slate-900'
+                        : `${ind.badgeClass} hover:opacity-80`
+                    }`}
+                  >
+                    <span>{ind.icon}</span>
+                    <span>{ind.label}</span>
+                    <span className="text-[10px] opacity-70">({ind.hopCount})</span>
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 space-y-3">
               {report.criticalPath.pathHops.length === 0 ? (
@@ -224,69 +314,143 @@ ${report.recommendations.map((r) => `- ${r}`).join('\n')}
                   No components detected on canvas. Create or generate an architecture to see request path.
                 </div>
               ) : (
-                <div className="flex flex-col gap-2">
-                  {report.criticalPath.pathHops.map((hop, idx) => (
-                    <div
-                      key={hop.nodeId + idx}
-                      className={`p-3 rounded-lg border transition-all flex items-center justify-between ${
-                        hop.isBottleneck
-                          ? 'bg-rose-50/90 border-rose-200 shadow-2xs'
-                          : 'bg-white border-slate-200'
-                      }`}
-                    >
-                      <div className="flex items-center gap-3">
+                <div className="flex flex-col gap-2.5">
+                  {report.criticalPath.pathHops
+                    .filter(
+                      (h) =>
+                        selectedIndicator === 'all' ||
+                        h.indicator?.type === selectedIndicator
+                    )
+                    .map((hop, idx) => {
+                      const ind = hop.indicator || {
+                        type: hop.isThirdParty ? 'external' : 'aws_infra',
+                        label: hop.isThirdParty ? 'External (3rd-Party)' : 'AWS Infra',
+                        badgeClass: hop.isThirdParty
+                          ? 'bg-purple-100 text-purple-800 border-purple-300'
+                          : 'bg-amber-100 text-amber-800 border-amber-300',
+                        icon: hop.isThirdParty ? '🌐' : '☁️',
+                        tooltip: 'Infrastructure latency provider',
+                      };
+
+                      return (
                         <div
-                          className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black ${
+                          key={hop.nodeId + idx}
+                          className={`p-3.5 rounded-xl border transition-all space-y-2 ${
                             hop.isBottleneck
-                              ? 'bg-rose-600 text-white'
-                              : 'bg-slate-100 text-slate-700'
+                              ? 'bg-rose-50/90 border-rose-200 shadow-2xs'
+                              : hop.isThirdParty
+                              ? 'bg-purple-50/40 border-purple-200'
+                              : 'bg-white border-slate-200'
                           }`}
                         >
-                          {idx + 1}
-                        </div>
-                        <div>
-                          <div className="text-xs font-bold text-slate-900 flex items-center gap-2">
-                            <span>{hop.label}</span>
-                            <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-semibold uppercase">
-                              {hop.category.replace('_', ' ')}
-                            </span>
-                            {hop.isBottleneck && (
-                              <span className="text-[9px] px-1.5 py-0.2 rounded font-extrabold bg-rose-600 text-white animate-pulse">
-                                BOTTLENECK
-                              </span>
-                            )}
-                          </div>
-                          <div className="text-[11px] text-slate-500 mt-0.5">
-                            Component Availability: {hop.availabilityPct}%
-                          </div>
-                        </div>
-                      </div>
+                          <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-start gap-3">
+                              <div
+                                className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-black shrink-0 mt-0.5 ${
+                                  hop.isBottleneck
+                                    ? 'bg-rose-600 text-white'
+                                    : 'bg-slate-100 text-slate-700'
+                                }`}
+                              >
+                                {idx + 1}
+                              </div>
+                              <div>
+                                <div className="text-xs font-bold text-slate-900 flex flex-wrap items-center gap-2">
+                                  <span>{hop.label}</span>
+                                  
+                                  {/* Explicit Indicator Badge (External, AWS Infra, etc.) */}
+                                  <span
+                                    className={`text-[9.5px] px-2 py-0.5 rounded font-bold border flex items-center gap-1 shadow-2xs ${ind.badgeClass}`}
+                                    title={ind.tooltip}
+                                  >
+                                    <span>{ind.icon}</span>
+                                    <span>{ind.label}</span>
+                                  </span>
 
-                      <div className="flex items-center gap-6 text-right">
-                        <div>
-                          <div className="text-xs font-bold text-slate-800">
-                            {hop.latencyP95Ms} ms
-                          </div>
-                          <div className="text-[10px] text-slate-400 font-medium">
-                            P95 latency
-                          </div>
-                        </div>
+                                  <span className="text-[9.5px] px-1.5 py-0.2 rounded bg-slate-100 text-slate-600 font-semibold uppercase">
+                                    {hop.category.replace('_', ' ')}
+                                  </span>
 
-                        <div className="hidden sm:block">
-                          <div className="text-xs font-semibold text-slate-600">
-                            {hop.latencyP50Ms} ms
+                                  {hop.isBottleneck && (
+                                    <span className="text-[9px] px-1.5 py-0.2 rounded font-extrabold bg-rose-600 text-white animate-pulse">
+                                      BOTTLENECK
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-500 mt-0.5">
+                                  Availability: {hop.availabilityPct}%
+                                </div>
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-5 text-right shrink-0">
+                              <div>
+                                <div className="text-xs font-bold text-slate-800">
+                                  {hop.latencyP95Ms} ms
+                                </div>
+                                <div className="text-[10px] text-slate-400 font-medium">
+                                  P95 latency
+                                </div>
+                              </div>
+
+                              <div className="hidden sm:block">
+                                <div className="text-xs font-semibold text-slate-600">
+                                  {hop.latencyP50Ms} ms
+                                </div>
+                                <div className="text-[10px] text-slate-400">
+                                  P50 median
+                                </div>
+                              </div>
+                            </div>
                           </div>
-                          <div className="text-[10px] text-slate-400">
-                            P50 median
-                          </div>
+
+                          {/* Rationality & Benchmark Citation Strip */}
+                          {(hop.latencyRationale || hop.benchmarkSource) && (
+                            <div className="pt-1.5 border-t border-slate-100/80 text-[10.5px] text-slate-600 space-y-0.5">
+                              {hop.latencyRationale && (
+                                <div>
+                                  <strong className="text-slate-800">Rationale: </strong>
+                                  <span>{hop.latencyRationale}</span>
+                                </div>
+                              )}
+                              {hop.benchmarkSource && (
+                                <div className="text-slate-400 font-mono text-[9.5px]">
+                                  Source: {hop.benchmarkSource}
+                                </div>
+                              )}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    </div>
-                  ))}
+                      );
+                    })}
                 </div>
               )}
             </div>
           </div>
+
+          {/* Methodology & Calculation Transparency */}
+          {report.methodology && (
+            <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+              <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider flex items-center gap-1.5">
+                <ShieldCheck className="w-4 h-4 text-indigo-600" />
+                Latency Derivation Methodology &amp; Mathematical Provenance
+              </h4>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs text-slate-600">
+                <div className="bg-white p-3 rounded-lg border border-slate-200/80 space-y-1">
+                  <div className="font-bold text-slate-900 text-[11px]">1. Statistical Additive vs Probabilistic P95</div>
+                  <p className="text-[11px] leading-relaxed">
+                    Simple summation ($P95 = \sum P95_i$) yields a <em>conservative upper bound</em> assuming worst-case simultaneous degradation across all hops. The displayed ~<strong>{report.criticalPath.probabilisticP95Ms}ms</strong> uses root-sum-square variance modeling across independent component distributions.
+                  </p>
+                </div>
+                <div className="bg-white p-3 rounded-lg border border-slate-200/80 space-y-1">
+                  <div className="font-bold text-slate-900 text-[11px]">2. Why Third-Party SaaS APIs Have Higher Latency</div>
+                  <p className="text-[11px] leading-relaxed">
+                    Third-party nodes (Auth0, Stripe, external providers) cannot use internal AWS VPC 100Gbps interfaces. Every synchronous call must exit through NAT gateways, cross the public internet (35-50ms WAN RTT), negotiate external TLS handshakes, and await vendor multi-tenant processing.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Recommendations Card */}
           {report.recommendations.length > 0 && (

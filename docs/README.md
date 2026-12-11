@@ -1,6 +1,6 @@
-# 📚 vish.al Studio — Documentation Portal
+# 📚 vish.al — Documentation Portal
 
-Welcome to the central documentation portal for **vish.al Intelligent Architecture Studio**. This directory contains all technical guides, architectural internals, executive summaries, FAQs, and contribution workflows.
+Welcome to the central documentation portal for **vish.al — Intelligent Architecture Studio**. This directory contains all technical guides, architectural internals, executive summaries, FAQs, and contribution workflows.
 
 ---
 
@@ -9,7 +9,7 @@ Welcome to the central documentation portal for **vish.al Intelligent Architectu
 | Document | Format | Target Audience | Description |
 | :--- | :---: | :--- | :--- |
 | **[Executive Summary Dashboard](EXECUTIVE_SUMMARY.html)** | Interactive HTML | Executives, Leads & Architects | Comprehensive 6-pillar analysis for every studio module (What, How to work, Why, Motive, How it helps, Why use this). |
-| **[System Documentation & User Guide](SYSTEM_DOCUMENTATION.md)** | Markdown | All Users & Developers | Complete operational manual, feature walk-throughs, and 15 visual snapshots. |
+| **[System Documentation & User Guide](SYSTEM_DOCUMENTATION.md)** | Markdown | All Users & Developers | Complete operational manual, feature walk-throughs, and 18 visual snapshots. |
 | **[Architecture Internals & Bridge](ARCHITECTURE_INTERNALS.md)** | Technical Spec | Core Contributors | Detailed technical breakdown of the `postMessage` protocol, DOM topology parser, and SLA DFS algorithms. |
 | **[Frequently Asked Questions (FAQ)](FAQ.md)** | Q&A | Users & Evaluators | Privacy, air-gapped usage, cloud compatibility, and Draw.io desktop interoperability. |
 | **[Contributing Guide](CONTRIBUTING.md)** | Guide | Open-Source Contributors | How to set up local dev, add new security linter rules, cloud components, and FinOps pricing models. |
@@ -35,6 +35,9 @@ All visual snapshots are captured at high resolution from live enterprise cloud 
 - [`13_audit_drawer.png`](screenshots/13_audit_drawer.png) — Security & SOLID Architecture Audit drawer with Auto-Fix.
 - [`14_sql_erd_modal.png`](screenshots/14_sql_erd_modal.png) — SQL DDL & Prisma to ERD generator modal.
 - [`15_iac_reverse_modal.png`](screenshots/15_iac_reverse_modal.png) — Reverse IaC code-to-diagram modal.
+- [`16_icon_beautifier_modal.png`](screenshots/16_icon_beautifier_modal.png) — Cloud Stencil & Web Brand Icon Beautifier modal.
+- [`17_reverse_prompt_modal.png`](screenshots/17_reverse_prompt_modal.png) — Architecture → AI Prompt (Reverse Prompt) modal.
+- [`18_diagram_copilot.png`](screenshots/18_diagram_copilot.png) — Conversational Diagram Copilot chat bar.
 
 ---
 

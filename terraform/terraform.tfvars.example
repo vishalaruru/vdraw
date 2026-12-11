@@ -1,0 +1,29 @@
+# =============================================================================
+# DATK - AWS Infrastructure Configuration Example
+# =============================================================================
+
+# Primary AWS Region for S3 Bucket
+aws_region = "eu-central-1"
+
+# Environment
+environment = "prod"
+
+# Project Identifier
+project_name = "datk"
+
+# CloudFront Price Class
+# "PriceClass_100" (US, Canada, Europe) | "PriceClass_200" | "PriceClass_All"
+price_class = "PriceClass_100"
+
+# Optional Custom Domain Configuration
+# custom_domain       = "datk.dazn.com"
+# route53_zone_id     = "Z1234567890ABC"
+# acm_certificate_arn = "arn:aws:acm:us-east-1:123456789012:certificate/xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+
+# Optional Custom Tags
+tags = {
+  Department = "Architecture"
+  Team       = "Core Architecture"
+  Owner      = "vishalkumar.aruru@dazn.com"
+}
+

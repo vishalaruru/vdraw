@@ -1,5 +1,6 @@
 import { useEffect, useRef, useImperativeHandle, forwardRef, useState, useCallback } from 'react';
 import { CloudComponentItem } from '../services/cloudComponents';
+import { sanitizeAndHealXml } from '../services/xmlSanitizer';
 
 export interface DrawioEditorHandle {
   loadXml: (xml: string) => void;
@@ -18,6 +19,25 @@ interface DrawioEditorProps {
   className?: string;
 }
 
+function safeAtob(str: string): string {
+  try {
+    const clean = str.replace(/\s/g, '');
+    const binary = atob(clean);
+    try {
+      const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
+      return new TextDecoder('utf-8').decode(bytes);
+    } catch {
+      return binary;
+    }
+  } catch {
+    try {
+      return decodeURIComponent(escape(atob(str)));
+    } catch {
+      return str;
+    }
+  }
+}
+
 function triggerFileDownload(data: string, filename: string, mimeType: string) {
   try {
     let blobUrl = '';
@@ -26,25 +46,45 @@ function triggerFileDownload(data: string, filename: string, mimeType: string) {
       const parts = data.split(',');
       const actualMime = parts[0]?.split(':')[1]?.split(';')[0] || mimeType;
       const base64Str = parts[1] || '';
-      const byteCharacters = atob(base64Str);
-      const byteNumbers = new Uint8Array(byteCharacters.length);
-      for (let i = 0; i < byteCharacters.length; i++) {
-        byteNumbers[i] = byteCharacters.charCodeAt(i);
+      try {
+        const byteCharacters = atob(base64Str.replace(/\s/g, ''));
+        const byteNumbers = new Uint8Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const blob = new Blob([byteNumbers], { type: actualMime });
+        blobUrl = URL.createObjectURL(blob);
+      } catch {
+        const blob = new Blob([base64Str], { type: actualMime });
+        blobUrl = URL.createObjectURL(blob);
       }
-      const blob = new Blob([byteNumbers], { type: actualMime });
-      blobUrl = URL.createObjectURL(blob);
-    } else if (data.startsWith('<svg') || data.startsWith('<?xml')) {
-      const blob = new Blob([data], { type: 'image/svg+xml;charset=utf-8' });
+    } else if (
+      data.startsWith('<svg') ||
+      data.startsWith('<?xml') ||
+      data.startsWith('<mxfile') ||
+      data.startsWith('<')
+    ) {
+      // Plain text XML / SVG document
+      const blob = new Blob([data], {
+        type: mimeType.includes('xml') || mimeType.includes('svg')
+          ? mimeType
+          : 'application/xml;charset=utf-8',
+      });
       blobUrl = URL.createObjectURL(blob);
     } else {
       // Raw base64 string
-      const byteCharacters = atob(data);
-      const byteNumbers = new Uint8Array(byteCharacters.length);
-      for (let i = 0; i < byteCharacters.length; i++) {
-        byteNumbers[i] = byteCharacters.charCodeAt(i);
+      try {
+        const byteCharacters = atob(data.replace(/\s/g, ''));
+        const byteNumbers = new Uint8Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteNumbers[i] = byteCharacters.charCodeAt(i);
+        }
+        const blob = new Blob([byteNumbers], { type: mimeType });
+        blobUrl = URL.createObjectURL(blob);
+      } catch {
+        const blob = new Blob([data], { type: mimeType });
+        blobUrl = URL.createObjectURL(blob);
       }
-      const blob = new Blob([byteNumbers], { type: mimeType });
-      blobUrl = URL.createObjectURL(blob);
     }
 
     const a = document.createElement('a');
@@ -94,6 +134,7 @@ function offsetXmlGeometry(xml: string, offsetY: number): string {
 
 export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
   ({ initialXml = '', onXmlChange, onExportSuccess, className = '' }, ref) => {
+    const containerRef = useRef<HTMLDivElement>(null);
     const iframeRef = useRef<HTMLIFrameElement>(null);
     const [isReady, setIsReady] = useState(false);
     const xmlPromiseResolver = useRef<((xml: string) => void) | null>(null);
@@ -125,7 +166,7 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
   </diagram>
 </mxfile>`;
 
-    const currentXmlRef = useRef<string>(defaultXml);
+    const currentXmlRef = useRef<string>(sanitizeAndHealXml(defaultXml));
     const lastAppendYRef = useRef<number>(100);
 
     const sendToEditor = useCallback((payload: Record<string, unknown>) => {
@@ -135,13 +176,38 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
     }, []);
 
     const sendLoadDiagram = useCallback(() => {
+      const cleanXml = sanitizeAndHealXml(currentXmlRef.current);
+      currentXmlRef.current = cleanXml;
       sendToEditor({
         action: 'load',
-        xml: currentXmlRef.current,
+        xml: cleanXml,
         autosave: 1,
       });
       setIsReady(true);
     }, [sendToEditor]);
+
+    const isInitialMountRef = useRef(true);
+    useEffect(() => {
+      const timer = setTimeout(() => {
+        isInitialMountRef.current = false;
+      }, 2500);
+      return () => clearTimeout(timer);
+    }, []);
+
+    // Forces browser layout engine to trigger a native resize event inside the cross-origin iframe
+    const triggerReflow = useCallback(() => {
+      window.dispatchEvent(new Event('resize'));
+      // Only nudge height slightly during initial boot to wake up mxGraph
+      // Never nudge width or nudge after boot so the right format panel never flickers during actions
+      if (isInitialMountRef.current && iframeRef.current) {
+        iframeRef.current.style.height = 'calc(100% - 2px)';
+        setTimeout(() => {
+          if (iframeRef.current) {
+            iframeRef.current.style.height = '100%';
+          }
+        }, 50);
+      }
+    }, []);
 
     useEffect(() => {
       const handleMessage = (evt: MessageEvent) => {
@@ -172,12 +238,27 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
               pageWidth: 0,
               pageHeight: 0,
               defaultFonts: ['Plus Jakarta Sans', 'Inter', 'Helvetica', 'Arial'],
+              darkMode: false,
             },
           });
         } else if (msg.event === 'init') {
           sendLoadDiagram();
+          triggerReflow();
+          setTimeout(() => {
+            triggerReflow();
+          }, 200);
+          setTimeout(() => {
+            triggerReflow();
+          }, 600);
+          setTimeout(() => {
+            triggerReflow();
+          }, 1200);
         } else if (msg.event === 'load') {
           setIsReady(true);
+          triggerReflow();
+          setTimeout(() => {
+            triggerReflow();
+          }, 300);
         } else if (msg.event === 'save' || msg.event === 'autosave') {
           if (msg.xml) {
             currentXmlRef.current = msg.xml;
@@ -191,7 +272,29 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
             (xmlPromiseResolver.current && !msg.format && msg.data?.startsWith('<mxfile'));
 
           if (xmlPromiseResolver.current && isXmlRequest) {
-            xmlPromiseResolver.current(msg.data || msg.xml || '');
+            let xmlData = msg.xml || msg.data || '';
+            if (xmlData.startsWith('data:')) {
+              const commaIdx = xmlData.indexOf(',');
+              if (commaIdx !== -1) {
+                const header = xmlData.slice(0, commaIdx);
+                const payload = xmlData.slice(commaIdx + 1);
+                if (header.includes('base64')) {
+                  xmlData = safeAtob(payload);
+                } else {
+                  try {
+                    xmlData = decodeURIComponent(payload);
+                  } catch {
+                    xmlData = payload;
+                  }
+                }
+              }
+            }
+            if (xmlData.includes('%3C') || xmlData.includes('%3c')) {
+              try {
+                xmlData = decodeURIComponent(xmlData);
+              } catch { }
+            }
+            xmlPromiseResolver.current(xmlData);
             xmlPromiseResolver.current = null;
             return;
           }
@@ -200,11 +303,7 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
           if (svgPromiseResolver.current && (msg.format === 'svg' || msg.data?.startsWith('<svg') || msg.data?.startsWith('data:image/svg+xml'))) {
             let svgText = msg.data || '';
             if (svgText.startsWith('data:image/svg+xml;base64,')) {
-              try {
-                svgText = atob(svgText.split(',')[1]);
-              } catch {
-                // Keep raw
-              }
+              svgText = safeAtob(svgText.split(',')[1]);
             } else if (svgText.startsWith('data:image/svg+xml,')) {
               svgText = decodeURIComponent(svgText.split(',')[1]);
             }
@@ -233,35 +332,75 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
 
       window.addEventListener('message', handleMessage);
 
-      const timer = setTimeout(() => {
+      const readyTimer = setTimeout(() => {
         setIsReady(true);
+        triggerReflow();
       }, 2500);
+
+      // Staggered automatic reflow passes after mount
+      const reflowTimers = [100, 300, 600, 1200, 2000].map(delay =>
+        setTimeout(() => triggerReflow(), delay)
+      );
 
       return () => {
         window.removeEventListener('message', handleMessage);
+        clearTimeout(readyTimer);
+        reflowTimers.forEach(clearTimeout);
+      };
+    }, [sendToEditor, sendLoadDiagram, triggerReflow]);
+
+    // Observe container size changes (e.g. CSS load, window resize, tab switch)
+    useEffect(() => {
+      const container = containerRef.current;
+      if (!container || typeof ResizeObserver === 'undefined') return;
+
+      let lastW = 0;
+      let lastH = 0;
+      let timer: any;
+
+      const ro = new ResizeObserver((entries) => {
+        for (const entry of entries) {
+          const { width, height } = entry.contentRect;
+          // Only react to significant layout changes (> 15px), never micro-reflows on actions
+          if (Math.abs(width - lastW) > 15 || Math.abs(height - lastH) > 15) {
+            lastW = width;
+            lastH = height;
+            clearTimeout(timer);
+            timer = setTimeout(() => {
+              window.dispatchEvent(new Event('resize'));
+            }, 80);
+          }
+        }
+      });
+
+      ro.observe(container);
+      return () => {
+        ro.disconnect();
         clearTimeout(timer);
       };
-    }, [sendToEditor, sendLoadDiagram]);
+    }, []);
 
     const handleIframeLoad = () => {
       setTimeout(() => {
-        sendLoadDiagram();
-      }, 300);
+        triggerReflow();
+      }, 150);
     };
 
     useImperativeHandle(ref, () => ({
       loadXml: (xml: string) => {
-        currentXmlRef.current = xml;
+        const clean = sanitizeAndHealXml(xml);
+        currentXmlRef.current = clean;
         sendToEditor({
           action: 'load',
-          xml: xml,
+          xml: clean,
           autosave: 1,
         });
       },
       mergeXml: (xml: string) => {
+        const clean = sanitizeAndHealXml(xml);
         sendToEditor({
           action: 'merge',
-          xml: xml,
+          xml: clean,
         });
       },
       appendXml: (xml: string) => {
@@ -269,13 +408,14 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
         const currentMaxY = findMaxY(currentXmlRef.current);
         const offset = Math.max(currentMaxY, lastAppendYRef.current) + 80;
         const adjustedXml = offsetXmlGeometry(xml, offset);
+        const clean = sanitizeAndHealXml(adjustedXml);
 
         // Update tracking pointer
         lastAppendYRef.current = offset + findMaxY(xml);
 
         sendToEditor({
           action: 'merge',
-          xml: adjustedXml,
+          xml: clean,
         });
       },
       appendCloudComponent: (comp: CloudComponentItem) => {
@@ -309,6 +449,7 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
           sendToEditor({
             action: 'export',
             format: 'xml',
+            uncompressed: true,
           });
           setTimeout(() => {
             if (xmlPromiseResolver.current) {
@@ -324,14 +465,17 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
           sendToEditor({
             action: 'export',
             format: 'svg',
+            theme: 'light',
+            background: '#ffffff',
             embedXml: true,
+            embedImages: true,
           });
           setTimeout(() => {
             if (svgPromiseResolver.current) {
               svgPromiseResolver.current('');
               svgPromiseResolver.current = null;
             }
-          }, 2000);
+          }, 5000);
         });
       },
       exportDiagram: (format: 'xml' | 'png' | 'svg', customFilename?: string) => {
@@ -341,6 +485,7 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
           format: format,
           scale: 2,
           border: 15,
+          theme: 'light',
           background: '#ffffff',
           embedXml: true,
         });
@@ -350,11 +495,22 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
     // Standard draw.io embed params:
     // libs=general;flowchart;aws4;azure;gcp2;kubernetes;cisco;uml;er;bpmn
     // pageVisible=0 : infinite boundless scrollable canvas
+    // dark=0 : enforce light enterprise theme canvas
     const embedUrl =
-      'https://embed.diagrams.net/?embed=1&configure=1&proto=json&spin=0&libraries=1&pageVisible=0&libs=general;flowchart;aws4;azure;gcp2;kubernetes;cisco;uml;er;bpmn';
+      'https://embed.diagrams.net/?embed=1&configure=1&proto=json&spin=0&libraries=1&pageVisible=0&dark=0&libs=general;flowchart;aws4;azure;gcp2;kubernetes;cisco;uml;er;bpmn';
 
     return (
-      <div className={`relative w-full h-full bg-slate-50 overflow-hidden ${className}`}>
+      <div
+        ref={containerRef}
+        style={{
+          position: 'relative',
+          width: '100%',
+          height: '100%',
+          minHeight: 'calc(100vh - 64px)',
+          flex: '1 1 0%',
+        }}
+        className={`relative w-full h-full min-h-0 bg-slate-50 overflow-hidden flex-1 ${className}`}
+      >
         {!isReady && (
           <div className="absolute inset-0 flex flex-col items-center justify-center bg-slate-50/80 z-10 backdrop-blur-xs transition-opacity duration-300">
             <div className="w-8 h-8 border-3 border-indigo-600 border-t-transparent rounded-full animate-spin mb-2.5"></div>
@@ -365,7 +521,17 @@ export const DrawioEditor = forwardRef<DrawioEditorHandle, DrawioEditorProps>(
           ref={iframeRef}
           src={embedUrl}
           title="Draw.io Editor"
-          className="w-full h-full border-0"
+          style={{
+            position: 'absolute',
+            top: 0,
+            left: 0,
+            width: '100%',
+            height: '100%',
+            minHeight: '100%',
+            border: 'none',
+            display: 'block',
+          }}
+          className="absolute inset-0 w-full h-full min-h-full border-0 block"
           onLoad={handleIframeLoad}
           allow="clipboard-read; clipboard-write"
         />

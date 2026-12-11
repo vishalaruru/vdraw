@@ -1,5 +1,6 @@
 import { ExtractedDiagram, ThemePreset } from '../types/diagram';
 import { parseDrawioXmlToDiagram } from './diagramXmlParser';
+import { deduplicateXmlAttributes } from './xmlSanitizer';
 
 export interface LayoutOptions {
   mode?:
@@ -861,7 +862,8 @@ export async function beautifyDiagramXml(
       }
 
       const serializer = new XMLSerializer();
-      const cleanedXml = serializer.serializeToString(doc);
+      const rawXml = serializer.serializeToString(doc);
+      const cleanedXml = deduplicateXmlAttributes(rawXml);
       const parsedDiagram = parseDrawioXmlToDiagram(cleanedXml);
 
       return {

@@ -2,6 +2,7 @@ import { ExtractedDiagram, ThemePreset } from '../types/diagram';
 import { synthesizeDrawioXml } from './diagramSynthesizer';
 import { normalizeAndEnhanceDiagram } from './diagramLayoutOptimizer';
 import { repairAndParseJson } from './jsonRepair';
+import { resolveApiCredentials, buildGeminiUrlAndHeaders } from './apiKeyService';
 
 const PROMPT_ENGINE_INSTRUCTIONS = `You are a Principal Cloud Architecture and Diagram Engineer for draw.io (Vdraw).
 Your job is to convert natural language architectural descriptions, flowcharts, or system briefs into pristine, publication-grade enterprise architecture models in pure JSON.
@@ -81,29 +82,21 @@ export async function generateDiagramFromPrompt(
   theme: ThemePreset = 'modern-indigo',
   apiKey?: string
 ): Promise<{ diagram: ExtractedDiagram; xml: string }> {
-  const envKey = (import.meta as unknown as { env?: { VITE_GEMINI_API_KEY?: string } })?.env?.VITE_GEMINI_API_KEY || '';
-  const storedKey = (typeof localStorage !== "undefined" ? localStorage.getItem("GEMINI_API_KEY") : "") || "";
-  const cleanStored = storedKey.includes("AIzaSyBCdBG4Cu") ? "" : storedKey;
-  const cleanPassed = (apiKey && !apiKey.includes("AIzaSyBCdBG4Cu")) ? apiKey : "";
-  const keyToUse = cleanPassed || envKey || cleanStored;
+  const { key: keyToUse, proxyUrl, hasCredentials } = await resolveApiCredentials(apiKey);
 
-  const candidateModels = [
-    'gemini-flash-lite-latest',
-    'gemini-3-flash-preview',
-    'gemini-3.5-flash',
-  ];
+  if (hasCredentials) {
+    const candidateModels = [
+      'gemini-flash-lite-latest',
+      'gemini-3-flash-preview',
+      'gemini-3.5-flash',
+    ];
 
-  let lastError = '';
-
-  for (const model of candidateModels) {
-    try {
-      const response = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
-          keyToUse.trim()
-        )}`,
-        {
+    for (const model of candidateModels) {
+      try {
+        const { url, headers } = buildGeminiUrlAndHeaders(model, keyToUse, proxyUrl);
+        const response = await fetch(url, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers,
           body: JSON.stringify({
             contents: [
               {
@@ -121,37 +114,98 @@ export async function generateDiagramFromPrompt(
             },
           }),
           signal: AbortSignal.timeout(60000),
+        });
+
+        if (!response.ok) {
+          continue;
         }
-      );
 
-      if (!response.ok) {
-        lastError = `HTTP ${response.status} from ${model}`;
-        continue;
+        const data = await response.json();
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+        if (!raw) continue;
+
+        const parsed: ExtractedDiagram = repairAndParseJson<ExtractedDiagram>(raw);
+
+        // Determine orientation preference from prompt
+        const isLtr = !prompt.toLowerCase().includes('top-to-bottom');
+        const enhancedDiagram = normalizeAndEnhanceDiagram(parsed, {
+          orientation: isLtr ? 'left-to-right' : 'top-to-bottom',
+          alignTiers: false, // PRESERVE the model's generated spatial layout without forcing a 1-column dump!
+          applyHarmonizedColors: true,
+        });
+
+        const xml = synthesizeDrawioXml(enhancedDiagram, theme);
+        return {
+          diagram: enhancedDiagram,
+          xml,
+        };
+      } catch (err) {
+        console.warn(`Prompt AI model ${model} error:`, err);
       }
-
-      const data = await response.json();
-      const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text;
-      if (!raw) continue;
-
-      const parsed: ExtractedDiagram = repairAndParseJson<ExtractedDiagram>(raw);
-
-      // Determine orientation preference from prompt
-      const isLtr = !prompt.toLowerCase().includes('top-to-bottom');
-      const enhancedDiagram = normalizeAndEnhanceDiagram(parsed, {
-        orientation: isLtr ? 'left-to-right' : 'top-to-bottom',
-        alignTiers: false, // PRESERVE the model's generated spatial layout without forcing a 1-column dump!
-        applyHarmonizedColors: true,
-      });
-
-      const xml = synthesizeDrawioXml(enhancedDiagram, theme);
-      return {
-        diagram: enhancedDiagram,
-        xml,
-      };
-    } catch (err) {
-      lastError = String(err);
     }
   }
 
-  throw new Error(`Failed to generate diagram from prompt: ${lastError || 'All models failed'}`);
+  // Graceful Local Deterministic Diagram Generator
+  return generateDeterministicDiagramFromPrompt(prompt, theme);
+}
+
+/**
+ * Deterministic Fallback Generator for prompts when Gemini AI is offline or unconfigured
+ */
+function generateDeterministicDiagramFromPrompt(
+  prompt: string,
+  theme: ThemePreset
+): { diagram: ExtractedDiagram; xml: string } {
+  const clean = prompt.trim();
+  // Extract potential component tokens from prompt
+  const tokens = clean
+    .split(/(?:-->|->|➔|=>|connects to|calls|routes to|\n|\band\b|,)/i)
+    .map((t) => t.trim().replace(/^[-*•0-9.)\s]+/, '').replace(/["']/g, ''))
+    .filter((t) => t.length >= 2 && !/^(the|a|an|to|is|with|for|via)$/i.test(t));
+
+  const uniqueLabels = Array.from(new Set(tokens.length > 0 ? tokens : ['Web Client', 'API Gateway', 'Core Service', 'Database']));
+
+  const nodes = uniqueLabels.map((label, idx) => {
+    const isActor = /\b(user|client|browser|mobile|app|customer)\b/i.test(label);
+    const isDb = /\b(db|database|sql|postgres|mysql|dynamo|mongo|redis|s3|storage)\b/i.test(label);
+    const isQueue = /\b(queue|kafka|sqs|event|bus|topic|stream)\b/i.test(label);
+    const isGateway = /\b(gateway|waf|proxy|ingress|alb|load balancer|router)\b/i.test(label);
+
+    const shape = isActor ? 'actor' : isDb ? 'cylinder' : isQueue ? 'rounded' : isGateway ? 'rounded' : 'rectangle';
+
+    return {
+      id: `node_${idx + 1}`,
+      label,
+      shape: shape as any,
+      x: 80 + idx * 220,
+      y: isDb ? 400 : isQueue ? 400 : 260,
+      width: isActor ? 80 : 150,
+      height: isActor ? 90 : 70,
+    };
+  });
+
+  const edges = [];
+  for (let i = 0; i < nodes.length - 1; i++) {
+    edges.push({
+      id: `edge_${i + 1}`,
+      source: nodes[i].id,
+      target: nodes[i + 1].id,
+      label: 'HTTPS / TLS',
+    });
+  }
+
+  const diagram: ExtractedDiagram = {
+    title: clean.slice(0, 40) || 'Synthesized Architecture',
+    nodes,
+    edges,
+  };
+
+  const enhanced = normalizeAndEnhanceDiagram(diagram, {
+    orientation: 'left-to-right',
+    alignTiers: false,
+    applyHarmonizedColors: true,
+  });
+
+  const xml = synthesizeDrawioXml(enhanced, theme);
+  return { diagram: enhanced, xml };
 }

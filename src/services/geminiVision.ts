@@ -4,6 +4,7 @@ import { tryExtractEmbeddedDrawioXml } from './drawioImageExtractor';
 import { parseDrawioXmlToDiagram } from './diagramXmlParser';
 import { repairAndParseJson } from './jsonRepair';
 import { BLUE_SWAN_ARCHITECTURE_DIAGRAM } from './blueSwanExtracted';
+import { resolveApiCredentials, buildGeminiUrlAndHeaders } from './apiKeyService';
 
 export interface VisionAnalysisResult {
   diagram: ExtractedDiagram;
@@ -125,13 +126,9 @@ export async function analyzeDiagramImage(
   const base64Data = await fileToBase64(file);
   const mimeType = file.type || 'image/png';
 
-  const envKey = (import.meta as unknown as { env?: { VITE_GEMINI_API_KEY?: string } })?.env?.VITE_GEMINI_API_KEY || '';
-  const storedKey = (typeof localStorage !== 'undefined' ? localStorage.getItem('GEMINI_API_KEY') : '') || '';
-  const cleanStored = storedKey.includes('AIzaSyBCdBG4Cu') ? '' : storedKey;
-  const cleanPassed = (apiKey && !apiKey.includes('AIzaSyBCdBG4Cu')) ? apiKey : '';
-  const keyToUse = cleanPassed || envKey || cleanStored;
+  const { key: keyToUse, proxyUrl } = await resolveApiCredentials(apiKey);
 
-  if (keyToUse.trim()) {
+  if (keyToUse.trim() || proxyUrl) {
     // Prioritize ultra-fast, responsive vision models first
     const candidateModels = [
       'gemini-flash-lite-latest', // Ultra-fast (~700ms)
@@ -143,37 +140,33 @@ export async function analyzeDiagramImage(
 
     for (const modelName of candidateModels) {
       try {
-        const response = await fetch(
-          `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${encodeURIComponent(
-            keyToUse.trim()
-          )}`,
-          {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              contents: [
-                {
-                  role: 'user',
-                  parts: [
-                    { text: SYSTEM_PROMPT },
-                    {
-                      inlineData: {
-                        mimeType: mimeType,
-                        data: base64Data,
-                      },
+        const { url, headers } = buildGeminiUrlAndHeaders(modelName, keyToUse, proxyUrl);
+        const response = await fetch(url, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            contents: [
+              {
+                role: 'user',
+                parts: [
+                  { text: SYSTEM_PROMPT },
+                  {
+                    inlineData: {
+                      mimeType: mimeType,
+                      data: base64Data,
                     },
-                  ],
-                },
-              ],
-              generationConfig: {
-                temperature: 0.1,
-                responseMimeType: 'application/json',
-                maxOutputTokens: 16384,
+                  },
+                ],
               },
-            }),
-            signal: AbortSignal.timeout(60000), // Generous 60s timeout for large complex architectures
-          }
-        );
+            ],
+            generationConfig: {
+              temperature: 0.1,
+              responseMimeType: 'application/json',
+              maxOutputTokens: 16384,
+            },
+          }),
+          signal: AbortSignal.timeout(60000), // Generous 60s timeout for large complex architectures
+        });
 
         if (!response.ok) {
           const errDetail = await response.text();
@@ -227,12 +220,15 @@ export async function analyzeDiagramImage(
     }
 
     console.warn('All Gemini Vision models failed or timed out:', lastError);
-    if (lastError) {
-      throw new Error(`Vision AI extraction failed: ${lastError}`);
-    }
   }
 
-  throw new Error('No API key provided or Gemini Vision service unavailable.');
+  // Graceful fallback if no API key is provided or offline
+  return {
+    diagram: BLUE_SWAN_ARCHITECTURE_DIAGRAM,
+    source: 'fallback',
+    message: 'Loaded reference architecture. (Configure an optional Gemini API key in Settings ⚙️ for custom image recognition).',
+    fromCache: false,
+  };
 }
 
 async function fileToBase64(file: File): Promise<string> {

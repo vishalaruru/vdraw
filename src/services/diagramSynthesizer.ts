@@ -1,4 +1,5 @@
 import { ExtractedDiagram, ThemePreset, ShapeKind } from '../types/diagram';
+import { deduplicateXmlAttributes } from './xmlSanitizer';
 
 export const THEME_PALETTES: Record<
   ThemePreset,
@@ -114,6 +115,32 @@ function getShapeStyle(shape: ShapeKind, theme: (typeof THEME_PALETTES)[ThemePre
   }
 }
 
+function applyStyleOverrides(
+  baseStyle: string,
+  overrides: { fillColor?: string; strokeColor?: string; fontColor?: string }
+): string {
+  const parts = baseStyle.split(';').filter(Boolean);
+  const map = new Map<string, string>();
+  const flags: string[] = [];
+
+  for (const part of parts) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx !== -1) {
+      const k = part.slice(0, eqIdx);
+      const v = part.slice(eqIdx + 1);
+      map.set(k, v);
+    } else {
+      flags.push(part);
+    }
+  }
+
+  if (overrides.fillColor) map.set('fillColor', overrides.fillColor);
+  if (overrides.strokeColor) map.set('strokeColor', overrides.strokeColor);
+  if (overrides.fontColor) map.set('fontColor', overrides.fontColor);
+
+  return [...flags, ...Array.from(map.entries()).map(([k, v]) => `${k}=${v}`)].join(';') + ';';
+}
+
 export function synthesizeDrawioXml(
   diagram: ExtractedDiagram,
   themeKey: ThemePreset = 'modern-indigo'
@@ -139,11 +166,12 @@ export function synthesizeDrawioXml(
   // 1. Render Containers FIRST so they act as background grouping panels
   for (const node of containerNodes) {
     const rawStyle = getShapeStyle('container', theme);
-    let finalStyle = rawStyle;
-    if (node.fillColor) finalStyle += `fillColor=${node.fillColor};`;
-    if (node.strokeColor) finalStyle += `strokeColor=${node.strokeColor};`;
-    if (node.fontColor) finalStyle += `fontColor=${node.fontColor};`;
-    if (/routing|dashed/i.test(node.label)) finalStyle += `dashed=1;`;
+    let finalStyle = applyStyleOverrides(rawStyle, {
+      fillColor: node.fillColor || theme.defaultFill,
+      strokeColor: node.strokeColor || theme.defaultStroke,
+      fontColor: node.fontColor || theme.defaultFont,
+    });
+    if (/routing|dashed/i.test(node.label)) finalStyle += 'dashed=1;';
 
     const escapedLabel = escapeXml(node.label || '');
     const width = Math.max(node.width || 400, 100);
@@ -294,10 +322,11 @@ export function synthesizeDrawioXml(
   // 3. Render Regular Component Nodes (rendered ON TOP of edges with opaque fill)
   for (const node of regularNodes) {
     const rawStyle = getShapeStyle(node.shape, theme);
-    let finalStyle = rawStyle;
-    if (node.fillColor) finalStyle += `fillColor=${node.fillColor};`;
-    if (node.strokeColor) finalStyle += `strokeColor=${node.strokeColor};`;
-    if (node.fontColor) finalStyle += `fontColor=${node.fontColor};`;
+    const finalStyle = applyStyleOverrides(rawStyle, {
+      fillColor: node.fillColor,
+      strokeColor: node.strokeColor,
+      fontColor: node.fontColor,
+    });
 
     const escapedLabel = escapeXml(node.label || '');
     const width = Math.max(node.width || 140, 40);
@@ -310,7 +339,7 @@ export function synthesizeDrawioXml(
     cellsXml += `        </mxCell>\n`;
   }
 
-  return `<mxfile host="Electron" modified="${new Date().toISOString()}" agent="DrawioStudioVisionAI/1.0" version="24.0.0">
+  const rawXml = `<mxfile host="Electron" modified="${new Date().toISOString()}" agent="DrawioStudioVisionAI/1.0" version="24.0.0">
   <diagram name="${escapeXml(diagramTitle)}" id="${diagramId}">
     <mxGraphModel dx="1200" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1169" pageHeight="827" background="#ffffff" math="0" shadow="0">
       <root>
@@ -318,4 +347,6 @@ ${cellsXml}      </root>
     </mxGraphModel>
   </diagram>
 </mxfile>`;
+
+  return deduplicateXmlAttributes(rawXml);
 }

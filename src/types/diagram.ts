@@ -22,6 +22,7 @@ export interface DiagramNode {
   strokeColor?: string;
   fontColor?: string;
   fontSize?: number;
+  rawStyle?: string;
 }
 
 export interface DiagramEdge {

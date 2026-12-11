@@ -1,0 +1,235 @@
+name: CI/CD - Build & Deploy DATK to AWS
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  pull_request:
+    branches:
+      - main
+    paths-ignore:
+      - 'docs/**'
+      - '*.md'
+  workflow_dispatch:
+    inputs:
+      apply_terraform:
+        description: 'Run Terraform Apply to provision or update AWS infrastructure'
+        required: true
+        type: boolean
+        default: false
+      environment:
+        description: 'Target Environment'
+        required: true
+        type: choice
+        options:
+          - prod
+          - stage
+        default: 'prod'
+
+permissions:
+  id-token: write   # Required for AWS OIDC authentication
+  contents: read    # Required to check out code
+
+jobs:
+  # ===========================================================================
+  # 1. BUILD & TYPECHECK
+  # ===========================================================================
+  build:
+    name: Build & Verify Artifacts
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      VITE_GEMINI_API_KEY: ${{ secrets.VITE_GEMINI_API_KEY }}
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+
+      - name: Install Dependencies
+        run: npm ci
+
+      - name: Run Unit Tests
+        run: npm test
+
+      - name: Run ESLint Check
+        run: npm run lint
+
+      - name: Compile & Build Production Bundles (Standalone & ACC Module)
+        run: npm run build:all
+
+      - name: Verify Build Output
+        run: |
+          test -f dist/index.html || { echo "dist/index.html missing!"; exit 1; }
+          test -f dist-acc/acc-datk.js || { echo "dist-acc/acc-datk.js missing!"; exit 1; }
+          echo "Production builds verified successfully."
+
+      - name: Upload Build Artifact (Standalone)
+        uses: actions/upload-artifact@v4
+        with:
+          name: datk-dist
+          path: dist/
+          retention-days: 7
+
+      - name: Upload Build Artifact (ACC Module)
+        uses: actions/upload-artifact@v4
+        with:
+          name: datk-acc-dist
+          path: dist-acc/
+          retention-days: 7
+
+  # ===========================================================================
+  # 2. TERRAFORM INFRASTRUCTURE (Optional on PR/Push, Triggerable on Dispatch)
+  # ===========================================================================
+  terraform:
+    name: Terraform Plan & Apply
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' && inputs.apply_terraform == true)
+    defaults:
+      run:
+        working-directory: terraform
+
+    outputs:
+      s3_bucket: ${{ steps.tf_outputs.outputs.s3_bucket }}
+      cloudfront_id: ${{ steps.tf_outputs.outputs.cloudfront_id }}
+      app_url: ${{ steps.tf_outputs.outputs.app_url }}
+
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.5.7
+
+      # Following getndazn/follow-shortcuts standard AWS auth pattern
+      - name: Configure AWS Credentials (follow-shortcuts pattern)
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-region: ${{ secrets.AWS_REGION || 'eu-central-1' }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || 'arn:aws:iam::240680620468:role/automation-gha-ci' }}
+
+      - name: Terraform Init
+        run: terraform init
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Apply
+        run: terraform apply -auto-approve -input=false
+
+      - name: Extract Terraform Outputs
+        id: tf_outputs
+        run: |
+          echo "s3_bucket=$(terraform output -raw s3_bucket_name)" >> $GITHUB_OUTPUT
+          echo "cloudfront_id=$(terraform output -raw cloudfront_distribution_id)" >> $GITHUB_OUTPUT
+          echo "app_url=$(terraform output -raw app_url)" >> $GITHUB_OUTPUT
+
+  # ===========================================================================
+  # 3. DEPLOY TO AWS S3 & INVALIDATE CLOUDFRONT
+  # ===========================================================================
+  deploy:
+    name: Deploy to S3 & CloudFront
+    needs: [build]
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Download Build Artifact (Standalone)
+        uses: actions/download-artifact@v4
+        with:
+          name: datk-dist
+          path: dist
+
+      - name: Download Build Artifact (ACC Module)
+        uses: actions/download-artifact@v4
+        with:
+          name: datk-acc-dist
+          path: dist-acc
+
+      # Following getndazn/follow-shortcuts standard AWS auth pattern
+      - name: Configure AWS Credentials (follow-shortcuts pattern)
+        uses: aws-actions/configure-aws-credentials@v1
+        with:
+          aws-region: ${{ secrets.AWS_REGION || 'eu-central-1' }}
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN || 'arn:aws:iam::240680620468:role/automation-gha-ci' }}
+
+      - name: Sync Static Assets to S3 Bucket
+        env:
+          S3_BUCKET: ${{ secrets.AWS_S3_BUCKET || 'datk-prod-app-3vg3aw94' }}
+        run: |
+          # 1. Sync hashed assets with 1-year immutable caching
+          if [ -d dist/assets ]; then
+            aws s3 sync dist/assets/ s3://$S3_BUCKET/assets/ \
+              --cache-control "public, max-age=31536000, immutable" \
+              --delete
+          fi
+
+          # 2. Sync all other files with short caching
+          aws s3 sync dist/ s3://$S3_BUCKET/ \
+            --exclude "assets/*" \
+            --cache-control "public, max-age=3600" \
+            --delete
+
+          # 3. Specifically mark index.html as no-cache so users always receive latest app version
+          aws s3 cp dist/index.html s3://$S3_BUCKET/index.html \
+            --cache-control "no-cache, no-store, must-revalidate" \
+            --content-type "text/html"
+
+          echo "Successfully synced build to s3://$S3_BUCKET"
+
+      - name: Deploy ACC Module to Stage Assets S3
+        run: |
+          echo "Deploying DATK Single-SPA module to ACC Assets bucket..."
+          # Deploy primary acc-datk bundle
+          aws s3 cp dist-acc/acc-datk.js s3://240680620468-euc1-frontend-assets/assets/modules/acc-datk/acc-datk.js \
+            --cache-control "public, max-age=10"
+          # Also alias as datk.js in case single-spa requests datk.js
+          aws s3 cp dist-acc/acc-datk.js s3://240680620468-euc1-frontend-assets/assets/modules/acc-datk/datk.js \
+            --cache-control "public, max-age=10"
+          aws s3 cp dist-acc/acc-datk.js s3://240680620468-euc1-frontend-assets/assets/modules/datk/datk.js \
+            --cache-control "public, max-age=10"
+
+          if [ -f dist-acc/acc-datk.css ]; then
+            aws s3 cp dist-acc/acc-datk.css s3://240680620468-euc1-frontend-assets/assets/modules/acc-datk/acc-datk.css \
+              --cache-control "public, max-age=10"
+            aws s3 cp dist-acc/acc-datk.css s3://240680620468-euc1-frontend-assets/assets/modules/acc-datk/datk.css \
+              --cache-control "public, max-age=10"
+            aws s3 cp dist-acc/acc-datk.css s3://240680620468-euc1-frontend-assets/assets/modules/datk/datk.css \
+              --cache-control "public, max-age=10"
+          fi
+
+          if [ -f dist-acc/logo.png ]; then
+            aws s3 cp dist-acc/logo.png s3://240680620468-euc1-frontend-assets/assets/modules/acc-datk/logo.png \
+              --cache-control "public, max-age=86400"
+            aws s3 cp dist-acc/logo.png s3://240680620468-euc1-frontend-assets/assets/modules/datk/logo.png \
+              --cache-control "public, max-age=86400"
+          fi
+          echo "Successfully deployed acc-datk module to ACC CDN!"
+
+      - name: Invalidate CloudFront Distribution Cache
+        env:
+          DISTRIBUTION_ID: ${{ secrets.CLOUDFRONT_DISTRIBUTION_ID || 'E398LI450UY0NV' }}
+        run: |
+          echo "Triggering CloudFront cache invalidation for distribution $DISTRIBUTION_ID..."
+          INVALIDATION_ID=$(aws cloudfront create-invalidation \
+            --distribution-id "$DISTRIBUTION_ID" \
+            --paths "/*" \
+            --query "Invalidation.Id" \
+            --output text)
+          echo "Invalidation created successfully: $INVALIDATION_ID"

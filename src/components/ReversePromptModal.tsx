@@ -17,6 +17,7 @@ import {
   generateReversePromptFromDiagram,
 } from '../services/architectureToPrompt';
 import { generateDiagramFromPrompt } from '../services/promptDiagramGenerator';
+import { MermaidViewer } from './MermaidViewer';
 
 interface ReversePromptModalProps {
   isOpen: boolean;
@@ -262,12 +263,20 @@ export const ReversePromptModal: React.FC<ReversePromptModalProps> = ({
                 value={editablePrompt}
                 onChange={(e) => setEditablePrompt(e.target.value)}
                 rows={12}
-                className="w-full p-4 rounded-xl border border-slate-200 bg-white font-mono text-[12px] text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 resize-y shadow-xs"
+                className="w-full p-4 rounded-xl border border-slate-200 bg-white font-sans text-[13px] text-slate-800 leading-relaxed focus:outline-none focus:ring-2 focus:ring-purple-500/20 focus:border-purple-500 resize-y shadow-xs"
+              />
+            </div>
+          ) : activeTab === 'mermaid' ? (
+            <div className="overflow-hidden">
+              <MermaidViewer
+                code={result?.mermaidSyntax || ''}
+                height="420px"
+                title="Reverse-Engineered Architecture Diagram"
               />
             </div>
           ) : (
             <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs overflow-x-auto">
-              <pre className="font-mono text-[12px] text-slate-800 whitespace-pre-wrap leading-relaxed">
+              <pre className="font-sans text-[13px] text-slate-800 whitespace-pre-wrap leading-relaxed">
                 {currentContent}
               </pre>
             </div>

@@ -4,11 +4,35 @@ import { ExtractedDiagram, DiagramNode, DiagramEdge, ShapeKind } from '../types/
  * Robust Draw.io XML parser that extracts complete nodes, edges, geometries, and styles.
  * Supports standard <mxCell>, wrapped <object>, and <UserObject> elements across all layer IDs.
  */
-export function parseDrawioXmlToDiagram(xml: string): ExtractedDiagram {
+export function parseDrawioXmlToDiagram(rawXml: string): ExtractedDiagram {
   const nodes: DiagramNode[] = [];
   const edges: DiagramEdge[] = [];
 
-  if (!xml || (!xml.includes('<mxGraphModel') && !xml.includes('<diagram'))) {
+  if (!rawXml) {
+    return { title: 'Empty Diagram', nodes: [], edges: [] };
+  }
+
+  let xml = rawXml.trim();
+  // 1. Decode data URI if present
+  if (xml.startsWith('data:')) {
+    const commaIdx = xml.indexOf(',');
+    if (commaIdx !== -1) {
+      const header = xml.slice(0, commaIdx);
+      const payload = xml.slice(commaIdx + 1);
+      if (header.includes('base64')) {
+        try { xml = atob(payload); } catch {}
+      } else {
+        try { xml = decodeURIComponent(payload); } catch {}
+      }
+    }
+  }
+
+  // 2. Decode URL encoding if present
+  if (xml.includes('%3C') || xml.includes('%3c')) {
+    try { xml = decodeURIComponent(xml); } catch {}
+  }
+
+  if (!xml.includes('<mxGraphModel') && !xml.includes('<diagram') && !xml.includes('<mxCell')) {
     return { title: 'Empty Diagram', nodes: [], edges: [] };
   }
 
@@ -36,6 +60,7 @@ export function parseDrawioXmlToDiagram(xml: string): ExtractedDiagram {
   for (const block of cellBlocks) {
     if (block.isVertex) {
       if (rootLayerIds.has(block.id)) continue;
+      if (block.id.startsWith('datk_step_') || block.style.includes('datkStepBadge=1')) continue;
 
       let cleanLabel = block.label
         .replace(/&amp;/g, '&')
@@ -54,6 +79,7 @@ export function parseDrawioXmlToDiagram(xml: string): ExtractedDiagram {
       else if (s.includes('rhombus') || s.includes('shape=rhombus')) shape = 'rhombus';
       else if (s.includes('rounded=1')) shape = 'rounded';
       else if (s.includes('shape=parallelogram')) shape = 'parallelogram';
+      else if (s.includes('swimlane') || s.includes('container=1')) shape = 'container';
 
       // Infer shape from label if style is generic
       const l = cleanLabel.toLowerCase();
@@ -61,7 +87,7 @@ export function parseDrawioXmlToDiagram(xml: string): ExtractedDiagram {
         if (l.includes('client') || l.includes('user') || l.includes('browser')) shape = 'actor';
         else if (l.includes('sdk') || l.includes('gateway')) shape = 'rounded';
         else if (l.includes('provider') || l.includes('stream') || l.includes('radar') || l.includes('gdp')) shape = 'cloud';
-        else if (l.includes('db') || l.includes('database') || l.includes('postgres') || l.includes('redis')) shape = 'cylinder';
+        else if (l.includes('db') || l.includes('database') || l.includes('postgres') || l.includes('redis') || l.includes('snowflake') || l.includes('dynamo') || l.includes('mongo') || l.includes('redshift')) shape = 'cylinder';
       }
 
       // Color extraction
@@ -80,6 +106,7 @@ export function parseDrawioXmlToDiagram(xml: string): ExtractedDiagram {
         fillColor: fillMatch ? fillMatch[1] : undefined,
         strokeColor: strokeMatch ? strokeMatch[1] : undefined,
         fontColor: fontMatch ? fontMatch[1] : undefined,
+        rawStyle: block.style,
       };
 
       nodes.push(node);
@@ -140,8 +167,8 @@ function extractCellBlocks(xml: string): ParsedRawBlock[] {
     const id = idMatch[1];
 
     // Find vertex / edge indicator
-    const isVertex = /\bvertex="1"/.test(fullContent);
-    const isEdge = /\bedge="1"/.test(fullContent);
+    const isEdge = /\bedge="1"/.test(fullContent) || (/\bsource="[^"]+"/.test(fullContent) && /\btarget="[^"]+"/.test(fullContent));
+    const isVertex = /\bvertex="1"/.test(fullContent) || (!isEdge && /<mxGeometry\b[^>]*\b(x|y|width|height)="[^"]+"/.test(fullContent) && !/\bparent="0"\b/.test(fullContent));
     if (!isVertex && !isEdge) continue;
 
     // Find label/value

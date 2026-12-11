@@ -19,6 +19,7 @@ import {
   Plus,
   Coins,
   Flame,
+  TrendingUp,
   Presentation,
   Table,
   FileInput,
@@ -26,6 +27,7 @@ import {
   MessagesSquare,
   ChevronDown,
   Layers,
+  GitCommit,
   FileCode,
   Timer,
   Globe,
@@ -36,11 +38,21 @@ import {
   AlignCenter,
   AlignRight,
   ArrowRight,
+  Network,
+  Bot,
+  PenTool,
+  StickyNote,
+  Settings,
+  Server,
+  Cloud,
+  ListOrdered,
 } from 'lucide-react';
 import { DrawioEditor, DrawioEditorHandle } from './components/DrawioEditor';
 import { ImageToDiagramModal } from './components/ImageToDiagramModal';
 import { PromptToDiagramModal } from './components/PromptToDiagramModal';
 import { ReversePromptModal } from './components/ReversePromptModal';
+import { ExplainArchitectureModal } from './components/ExplainArchitectureModal';
+import { AskArchitectureModal } from './components/AskArchitectureModal';
 import { ExportCodeModal } from './components/ExportCodeModal';
 import { VersionHistoryModal } from './components/VersionHistoryModal';
 import { WorkspaceTabs } from './components/WorkspaceTabs';
@@ -57,16 +69,46 @@ import { PresentationModeOverlay } from './components/PresentationModeOverlay';
 import { CommandPaletteModal, CommandItem } from './components/CommandPaletteModal';
 import { SlaLatencyModal } from './components/SlaLatencyModal';
 import { IconBeautifierModal } from './components/IconBeautifierModal';
+import { EditorialSvgModal } from './components/EditorialSvgModal';
+import { GenerateInfraModal } from './components/GenerateInfraModal';
+import { ArchitectureLensesModal } from './components/ArchitectureLensesModal';
+import { HeatmapOverlayBar } from './components/HeatmapOverlayBar';
+import { generateCanvasHeatmap, CanvasHeatmapResult, HeatmapMode } from './services/canvasHeatmap';
+import { MadrModal } from './components/MadrModal';
+import { WhatIfScaleModal } from './components/WhatIfScaleModal';
+import { PatternInjectorModal } from './components/PatternInjectorModal';
+import { RequestDebuggerBar } from './components/RequestDebuggerBar';
+import { injectArchitecturalPattern, PatternId } from './services/patternInjector';
+import { traceRequestHops, highlightDebugHopXml, DebugHop } from './services/requestDebugger';
+import { LensId } from './types/architectureLens';
+import { WorkshopSubMenu } from './components/WorkshopSubMenu';
+import { SettingsModal } from './components/SettingsModal';
+import { FlowLabelsModal } from './components/FlowLabelsModal';
+import { autoNumberFlowSteps, clearFlowStepLabels } from './services/flowStepLabels';
+import { SETTINGS_OPEN_EVENT } from './services/apiKeyService';
+import { APP_LOGO_BASE64 } from './services/logoBase64';
+import { injectStickyNoteIntoCurrentXml, StickyNoteColor, STICKY_COLORS } from './services/stickyNotes';
+import { FreeDrawOverlay } from './components/FreeDrawOverlay';
 import { clearDiagramCache } from './services/diagramCache';
 import { beautifyDiagramXml, LayoutOptions } from './services/diagramBeautifier';
 import { detectIconMatches, beautifyIconsInXml, searchWebIcons, IconMatchItem } from './services/iconBeautifier';
+import { combineDiagramPages } from './services/infraDiagramGenerator';
+import { sanitizeAndHealXml } from './services/xmlSanitizer';
 import { saveDiagramVersion, getAllVersions } from './services/versionHistory';
-import { auditArchitectureDiagram, ArchitectureAuditResult, SecurityFinding, extractTopologyFromXml } from './services/architectureAuditor';
+import { auditArchitectureDiagram, ArchitectureAuditResult, SecurityFinding, extractTopologyFromXml, applySurgicalAuditAutoFix } from './services/architectureAuditor';
 import { generateTechSpecDocument } from './services/docGenerator';
 import { modifyDiagramWithCopilot } from './services/diagramCopilot';
-import { enableTrafficSimulation, disableTrafficSimulation, SimulationMode } from './services/trafficSimulator';
+import {
+  disableTrafficSimulation,
+  applyAdvancedTrafficSimulation,
+  evaluateSurgeBottlenecks,
+  extractDiagramFlows,
+  SimulationMode,
+  FlowRate,
+  CustomEdgeMetric,
+} from './services/trafficSimulator';
 import { simulateBlastRadius, applyChaosStyling, resetChaosStyling, BlastRadiusResult } from './services/chaosSimulator';
-import { applyPresentationSpotlight } from './services/presentationSpotlight';
+import { applyPresentationSpotlight, applyPresentationFlowSpotlight } from './services/presentationSpotlight';
 import { calculateArchitectureSla, SlaCalculationReport } from './services/slaLatencyCalculator';
 import { generateStandaloneInteractiveHtml } from './services/standaloneHtmlGenerator';
 import { DiagramTab, DiagramVersionSnapshot } from './types/features';
@@ -128,6 +170,8 @@ export const App: React.FC = () => {
   const [isImageModalOpen, setIsImageModalOpen] = useState(false);
   const [isPromptModalOpen, setIsPromptModalOpen] = useState(false); // #1
   const [isReversePromptOpen, setIsReversePromptOpen] = useState(false); // Reverse Prompt
+  const [isExplainModalOpen, setIsExplainModalOpen] = useState(false); // Explain Architecture (Flow & IO)
+  const [isAskModalOpen, setIsAskModalOpen] = useState(false); // Ask Architecture (Guardrailed Q&A)
   const [isExportCodeOpen, setIsExportCodeOpen] = useState(false); // #3
   const [isVersionHistoryOpen, setIsVersionHistoryOpen] = useState(false); // #4
 
@@ -147,6 +191,13 @@ export const App: React.FC = () => {
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState(false);
   const [isSimulatingTraffic, setIsSimulatingTraffic] = useState(false);
   const [simulationMode, setSimulationMode] = useState<SimulationMode>('nominal');
+  const [trafficSimBaseXml, setTrafficSimBaseXml] = useState<string>('');
+  const [trafficSelectedNodeId, setTrafficSelectedNodeId] = useState<string>('all');
+  const [trafficFlowRate, setTrafficFlowRate] = useState<FlowRate>('medium');
+  const [trafficShowBadges, setTrafficShowBadges] = useState(false);
+  const [trafficCustomMetrics, setTrafficCustomMetrics] = useState<Record<string, CustomEdgeMetric>>({});
+  const [trafficIsWhatIfSurge, setTrafficIsWhatIfSurge] = useState(false);
+  const [trafficEnablePackets, setTrafficEnablePackets] = useState(true);
   const [isCostModalOpen, setIsCostModalOpen] = useState(false);
 
   // Advanced Engineering Features: Chaos Blast Radius, Threat Model, SQL ERD, Presentation Mode (#1, #2, #3, #5)
@@ -160,12 +211,58 @@ export const App: React.FC = () => {
   const [isSlaModalOpen, setIsSlaModalOpen] = useState(false);
   const [slaReport, setSlaReport] = useState<SlaCalculationReport | null>(null);
   const [isExportingHtml, setIsExportingHtml] = useState(false);
+  const [isEditorialSvgOpen, setIsEditorialSvgOpen] = useState(false);
+  const [isGenerateInfraOpen, setIsGenerateInfraOpen] = useState(false);
+  // Architecture Lenses Studio (20 Engineering Diagrams)
+  const [isLensesModalOpen, setIsLensesModalOpen] = useState(false);
+  const [selectedLensId, setSelectedLensId] = useState<LensId>('c4_context');
+  // Conditional Canvas Heatmaps
+  const [activeHeatmapMode, setActiveHeatmapMode] = useState<HeatmapMode | null>(null);
+  const [heatmapBaseXml, setHeatmapBaseXml] = useState<string | null>(null);
+  const [heatmapResult, setHeatmapResult] = useState<CanvasHeatmapResult | null>(null);
+  // Stateless MADR, What-If Scale, Pattern Injectors & Request Debugger
+  const [isMadrOpen, setIsMadrOpen] = useState(false);
+  const [isWhatIfOpen, setIsWhatIfOpen] = useState(false);
+  const [isFlowLabelsModalOpen, setIsFlowLabelsModalOpen] = useState(false);
+  const [isPatternInjectorOpen, setIsPatternInjectorOpen] = useState(false);
+  const [debugHops, setDebugHops] = useState<DebugHop[]>([]);
+  const [debugHopIndex, setDebugHopIndex] = useState(0);
+  const [debugBaseXml, setDebugBaseXml] = useState<string | null>(null);
   // Icon Beautifier Feature
   const [isIconModalOpen, setIsIconModalOpen] = useState(false);
   const [isSearchingWebIcons, setIsSearchingWebIcons] = useState(false);
+  const [isRefreshingIcons, setIsRefreshingIcons] = useState(false);
   const [detectedIconMatches, setDetectedIconMatches] = useState<IconMatchItem[]>([]);
-  const [openSubMenu, setOpenSubMenu] = useState<'ai' | 'align' | 'icons' | 'security' | 'iac' | 'misc' | 'export' | null>(null);
+  const [openSubMenu, setOpenSubMenu] = useState<'ai' | 'align' | 'simulate' | 'security' | 'lenses' | 'export' | 'workshop' | null>(null);
   const subMenuRef = useRef<HTMLDivElement>(null);
+
+  // Settings & Credentials Modal state
+  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [settingsReason, setSettingsReason] = useState<string | undefined>(undefined);
+
+  // Excalidraw-inspired Features: Free Draw, Sticky Notes, Meeting Timer
+  const [isFreeDrawActive, setIsFreeDrawActive] = useState(false);
+
+  const handleAddStickyNote = async (color: StickyNoteColor, customText?: string) => {
+    let latestXml = currentXml;
+    try {
+      const exportedXml = await editorRef.current?.getCurrentXml();
+      if (exportedXml && exportedXml.includes('<root>')) {
+        latestXml = exportedXml;
+      }
+    } catch (err) {
+      console.warn('Failed to retrieve latest XML, falling back to currentXml', err);
+    }
+
+    const { updatedXml } = injectStickyNoteIntoCurrentXml(
+      latestXml,
+      color,
+      customText || 'Note: Double-click to write review feedback...'
+    );
+    setCurrentXml(updatedXml);
+    editorRef.current?.loadXml(updatedXml);
+    showToast(`Added ${color.name} Sticky Note to diagram ✓`);
+  };
 
   // Close sub-menus when clicking outside
   useEffect(() => {
@@ -219,6 +316,76 @@ export const App: React.FC = () => {
     setVersions(getAllVersions());
   }, []);
 
+  // Auto-collapse ACC Portal side navigation on mount and adjust iframe layout
+  useEffect(() => {
+    const toggleNav = () => {
+      try {
+        localStorage.setItem('navPinned', 'false');
+        localStorage.setItem('sidebar_collapsed', 'true');
+        localStorage.setItem('acc_nav_expanded', 'false');
+
+        const accNav = document.getElementById('acc-nav') || document.querySelector('[id*="acc-nav"]');
+        if (!accNav) {
+          window.dispatchEvent(new Event('resize'));
+          return;
+        }
+
+        const buttons = Array.from(accNav.querySelectorAll('button'));
+        const topButtons = buttons.filter((b) => {
+          const rect = b.getBoundingClientRect();
+          return rect.top < 150;
+        });
+
+        let toggleBtn = topButtons.find((btn) => {
+          const ariaLabel = (btn.getAttribute('aria-label') || '').toLowerCase();
+          const title = (btn.getAttribute('title') || '').toLowerCase();
+          const testId = (btn.getAttribute('data-testid') || '').toLowerCase();
+          const className = (btn.className || '').toString().toLowerCase();
+          return (
+            ariaLabel.includes('toggle') ||
+            ariaLabel.includes('collapse') ||
+            ariaLabel.includes('minimize') ||
+            ariaLabel.includes('sidebar') ||
+            ariaLabel.includes('navigation') ||
+            ariaLabel.includes('menu') ||
+            title.includes('collapse') ||
+            title.includes('toggle') ||
+            testId.includes('collapse') ||
+            testId.includes('toggle') ||
+            className.includes('toggle') ||
+            className.includes('collapse')
+          );
+        }) || topButtons[topButtons.length - 1] || buttons[0];
+
+        if (toggleBtn) {
+          const isExpanded = accNav.getAttribute('aria-expanded') === 'true' || accNav.clientWidth > 120;
+          if (isExpanded) {
+            toggleBtn.click();
+          } else {
+            toggleBtn.click();
+            setTimeout(() => {
+              toggleBtn.click();
+            }, 150);
+          }
+        }
+      } catch (err) {
+        console.warn('Failed to toggle nav:', err);
+      }
+    };
+
+    const t1 = setTimeout(toggleNav, 200);
+    const t2 = setTimeout(toggleNav, 700);
+    const t3 = setTimeout(() => {
+      window.dispatchEvent(new Event('resize'));
+    }, 1200);
+
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+  }, []);
+
   const handleXmlChange = (xml: string) => {
     setCurrentXml(xml);
     setTabs((prev) => {
@@ -240,8 +407,21 @@ export const App: React.FC = () => {
     showToast(`Renamed tab to "${newTitle}" ✓`);
   };
 
-  // Handle Switching Tabs (#6)
-  const handleSelectTab = (id: string) => {
+  // Handle Switching Tabs (#6) - with live diagram preservation
+  const handleSelectTab = async (id: string) => {
+    if (id === activeTabId) return;
+
+    // 1. Save the current active tab's live canvas diagram before switching
+    const currentDiagramXml = (await editorRef.current?.getCurrentXml()) || currentXml;
+    setTabs((prev) => {
+      const updated = prev.map((t) =>
+        t.id === activeTabId ? { ...t, xml: currentDiagramXml, modifiedAt: Date.now() } : t
+      );
+      localStorage.setItem('vdraw_workspace_tabs_v1', JSON.stringify(updated));
+      return updated;
+    });
+
+    // 2. Switch to target tab and load its saved diagram
     const target = tabs.find((t) => t.id === id);
     if (!target) return;
     setActiveTabId(id);
@@ -249,7 +429,9 @@ export const App: React.FC = () => {
     setCurrentXml(target.xml);
   };
 
-  const handleNewTab = () => {
+  const handleNewTab = async () => {
+    // 1. Save the current active tab's live diagram before creating a new tab
+    const currentDiagramXml = (await editorRef.current?.getCurrentXml()) || currentXml;
     const newId = 'tab_' + Date.now().toString(36);
     const newTab: DiagramTab = {
       id: newId,
@@ -257,7 +439,14 @@ export const App: React.FC = () => {
       xml: DEFAULT_BLANK_XML,
       modifiedAt: Date.now(),
     };
-    setTabs([...tabs, newTab]);
+    setTabs((prev) => {
+      const updated = prev.map((t) =>
+        t.id === activeTabId ? { ...t, xml: currentDiagramXml, modifiedAt: Date.now() } : t
+      );
+      const withNew = [...updated, newTab];
+      localStorage.setItem('vdraw_workspace_tabs_v1', JSON.stringify(withNew));
+      return withNew;
+    });
     setActiveTabId(newId);
     editorRef.current?.loadXml(DEFAULT_BLANK_XML);
     setCurrentXml(DEFAULT_BLANK_XML);
@@ -269,11 +458,80 @@ export const App: React.FC = () => {
     if (tabs.length === 1) return;
     const remaining = tabs.filter((t) => t.id !== id);
     setTabs(remaining);
+    localStorage.setItem('vdraw_workspace_tabs_v1', JSON.stringify(remaining));
     if (activeTabId === id) {
       const next = remaining[remaining.length - 1];
       setActiveTabId(next.id);
       editorRef.current?.loadXml(next.xml);
       setCurrentXml(next.xml);
+    }
+  };
+
+  // Open generated cloud infrastructure in a brand-new tab without losing the original canvas
+  const handleOpenInfraInNewTab = async (title: string, xml: string) => {
+    const cleanXml = sanitizeAndHealXml(xml, false);
+
+    // 1. Fetch live diagram from the active canvas to guarantee the main canvas is preserved
+    const currentDiagramXml = (await editorRef.current?.getCurrentXml()) || currentXml;
+
+    // 2. Save a safety snapshot of the main canvas
+    pushUndoState(currentDiagramXml);
+    saveDiagramVersion(activeTabId, currentDiagramXml, 'Before Infra Diagram Generation');
+    setVersions(getAllVersions());
+
+    // 3. Create the new tab for the infrastructure diagram
+    const newId = 'tab_' + Date.now().toString(36);
+    const newTab: DiagramTab = {
+      id: newId,
+      title,
+      xml: cleanXml,
+      modifiedAt: Date.now(),
+    };
+
+    // 4. Update tabs: save the current diagram into active tab, and append the new tab
+    setTabs((prev) => {
+      const updated = prev.map((t) =>
+        t.id === activeTabId ? { ...t, xml: currentDiagramXml, modifiedAt: Date.now() } : t
+      );
+      const withNew = [...updated, newTab];
+      localStorage.setItem('vdraw_workspace_tabs_v1', JSON.stringify(withNew));
+      return withNew;
+    });
+
+    // 5. Switch to the new tab and load the infrastructure diagram
+    setActiveTabId(newId);
+    editorRef.current?.loadXml(cleanXml);
+    setCurrentXml(cleanXml);
+    showToast(`Created new tab "${title}" - Main architecture preserved in Tab 1 ✓`);
+  };
+
+  // Append generated infrastructure as an additional page inside the active Draw.io document
+  const handleAppendInfraPage = async (title: string, newPageXml: string) => {
+    try {
+      const currentDiagramXml = (await editorRef.current?.getCurrentXml()) || currentXml;
+
+      // Save a safety snapshot
+      pushUndoState(currentDiagramXml);
+      saveDiagramVersion(activeTabId, currentDiagramXml, 'Before Infra Page Append');
+      setVersions(getAllVersions());
+
+      const multiPageXml = combineDiagramPages(currentDiagramXml, title, newPageXml);
+      const cleanXml = sanitizeAndHealXml(multiPageXml, true);
+      setCurrentXml(cleanXml);
+      editorRef.current?.loadXml(cleanXml);
+
+      // Save multi-page XML in current tab
+      setTabs((prev) => {
+        const updated = prev.map((t) =>
+          t.id === activeTabId ? { ...t, xml: cleanXml, modifiedAt: Date.now() } : t
+        );
+        localStorage.setItem('vdraw_workspace_tabs_v1', JSON.stringify(updated));
+        return updated;
+      });
+      showToast(`Appended "${title}" as Page 2 in Draw.io document ✓`);
+    } catch (e) {
+      console.warn('Failed to combine pages, falling back to new tab', e);
+      handleOpenInfraInNewTab(title, newPageXml);
     }
   };
 
@@ -285,6 +543,7 @@ export const App: React.FC = () => {
 
   // Insert Diagram (From Image AI or Prompt AI)
   const handleInsertDiagram = (xml: string, mode: 'replace' | 'merge' = 'replace') => {
+    const cleanXml = sanitizeAndHealXml(xml);
     pushUndoState(currentXml);
 
     // Save version snapshot before applying (#4)
@@ -292,11 +551,11 @@ export const App: React.FC = () => {
     setVersions(getAllVersions());
 
     if (mode === 'replace') {
-      editorRef.current?.loadXml(xml);
-      setCurrentXml(xml);
+      editorRef.current?.loadXml(cleanXml);
+      setCurrentXml(cleanXml);
       showToast('Rendered diagram on canvas');
     } else {
-      editorRef.current?.appendXml(xml);
+      editorRef.current?.appendXml(cleanXml);
       showToast('Appended diagram below');
     }
   };
@@ -403,14 +662,37 @@ export const App: React.FC = () => {
     }
   };
 
-  const handleApplySelectedIcons = async (selectedIds: string[]) => {
+  const handleRefreshIconMatches = async (includeMapped: boolean = false) => {
+    try {
+      setIsRefreshingIcons(true);
+      const xmlToProcess = (await editorRef.current?.getCurrentXml()) || currentXml;
+      if (!xmlToProcess || xmlToProcess.length < 200) {
+        showToast('Canvas is empty');
+        return;
+      }
+      const matches = detectIconMatches(xmlToProcess, {
+        forceRescan: true,
+        includeMapped,
+      });
+      setDetectedIconMatches(matches);
+      showToast(`Scanned diagram: found ${matches.length} component${matches.length === 1 ? '' : 's'}`);
+    } catch (err) {
+      console.error(err);
+      showToast('Error refreshing icon scan');
+    } finally {
+      setIsRefreshingIcons(false);
+    }
+  };
+
+  const handleApplySelectedIcons = async (selectedIds: string[], customMatches?: IconMatchItem[]) => {
     try {
       const xmlToProcess = (await editorRef.current?.getCurrentXml()) || currentXml;
       pushUndoState(xmlToProcess);
       saveDiagramVersion(activeTabId, xmlToProcess, 'Before Icon Beautify');
       setVersions(getAllVersions());
 
-      const result = beautifyIconsInXml(xmlToProcess, selectedIds, detectedIconMatches);
+      const matchesToUse = customMatches && customMatches.length > 0 ? customMatches : detectedIconMatches;
+      const result = beautifyIconsInXml(xmlToProcess, selectedIds, matchesToUse);
       editorRef.current?.loadXml(result.xml);
       setCurrentXml(result.xml);
       showToast(`Applied official icons to ${result.updatedCount} component${result.updatedCount > 1 ? 's' : ''}!`);
@@ -503,6 +785,7 @@ export const App: React.FC = () => {
       const topology = extractTopologyFromXml(xmlToProcess);
       const sla = calculateArchitectureSla(topology);
       const svg = (await editorRef.current?.getSvgData()) || '';
+      const flows = extractDiagramFlows(xmlToProcess);
       const activeTab = tabs.find((t) => t.id === activeTabId);
       const title = activeTab?.title || 'Architecture Diagram';
 
@@ -513,6 +796,7 @@ export const App: React.FC = () => {
           `<svg width="900" height="600" viewBox="0 0 900 600" xmlns="http://www.w3.org/2000/svg"><rect width="900" height="600" fill="#f8fafc" rx="12"/><text x="450" y="300" text-anchor="middle" font-family="-apple-system, sans-serif" font-weight="bold" font-size="22" fill="#334155">${title}</text></svg>`,
         topology,
         slaReport: sla,
+        presentationFlows: flows,
       });
 
       const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
@@ -528,6 +812,49 @@ export const App: React.FC = () => {
     } catch (err) {
       console.error('Failed to export interactive HTML', err);
       showToast('Error generating interactive HTML export');
+    } finally {
+      setIsExportingHtml(false);
+    }
+  };
+
+  // Feature: Export Standalone Interactive Presentation HTML Deck
+  const handleExportPresentationHtml = async () => {
+    setIsExportingHtml(true);
+    showToast('Generating Standalone Interactive Presentation HTML...');
+    try {
+      const xmlToProcess = (await editorRef.current?.getCurrentXml()) || currentXml;
+      const topology = extractTopologyFromXml(xmlToProcess);
+      const sla = calculateArchitectureSla(topology);
+      const svg = (await editorRef.current?.getSvgData()) || '';
+      const flows = extractDiagramFlows(xmlToProcess);
+      const activeTab = tabs.find((t) => t.id === activeTabId);
+      const title = activeTab?.title || 'Architecture Walkthrough';
+
+      const html = generateStandaloneInteractiveHtml({
+        title: `${title} — Presentation Deck`,
+        svgContent:
+          svg ||
+          `<svg width="900" height="600" viewBox="0 0 900 600" xmlns="http://www.w3.org/2000/svg"><rect width="900" height="600" fill="#090d16" rx="12"/><text x="450" y="300" text-anchor="middle" font-family="-apple-system, sans-serif" font-weight="bold" font-size="22" fill="#f8fafc">${title}</text></svg>`,
+        topology,
+        slaReport: sla,
+        presentationFlows: flows,
+        isPresentationMode: true,
+        enablePacketAnimation: true,
+      });
+
+      const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${title.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-presentation.html`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      showToast(`Exported Standalone Presentation HTML: "${a.download}" ✓`);
+    } catch (err) {
+      console.error('Failed to export presentation HTML', err);
+      showToast('Error generating presentation HTML export');
     } finally {
       setIsExportingHtml(false);
     }
@@ -600,22 +927,33 @@ export const App: React.FC = () => {
     }
   };
 
-  // Feature #1: Auto-Fix Finding in Audit Drawer
+  // Feature #1: Auto-Fix Finding in Audit Drawer (Surgical In-Place Remediation)
   const handleAutoFixAuditFinding = async (finding: SecurityFinding) => {
     try {
       const xmlToProcess = (await editorRef.current?.getCurrentXml()) || currentXml;
       showToast(`Auto-fixing ${finding.title}...`);
-      const prompt = `Auto-fix architecture finding: ${finding.title}. Remediate: ${finding.recommendation}. Affected components: ${finding.affectedComponents.join(', ')}. Ensure the new component is inserted and cleanly connected without crossing lines.`;
-      const { xml: newXml, explanation } = await modifyDiagramWithCopilot(xmlToProcess, prompt);
+
+      // 1. First attempt surgical in-place auto-fix (zero layout repainting, zero color alterations)
+      const surgicalFix = applySurgicalAuditAutoFix(xmlToProcess, finding);
+      let newXml = surgicalFix.xml;
+      let explanation = surgicalFix.explanation;
+
+      // 2. Fallback to Copilot only if surgical edit was not applicable
+      if (newXml === xmlToProcess) {
+        const prompt = `Auto-fix architecture finding: ${finding.title}. Remediate: ${finding.recommendation}. Affected components: ${finding.affectedComponents.join(', ')}. Ensure the new component is inserted and cleanly connected without crossing lines.`;
+        const copilotRes = await modifyDiagramWithCopilot(xmlToProcess, prompt);
+        newXml = copilotRes.xml;
+        explanation = copilotRes.explanation;
+      }
 
       pushUndoState(currentXml);
       saveDiagramVersion(activeTabId, currentXml, `Auto-Fix: ${finding.title}`);
       setVersions(getAllVersions());
       editorRef.current?.loadXml(newXml);
       setCurrentXml(newXml);
-      showToast(`Auto-Fix applied: ${explanation.slice(0, 40)}`);
+      showToast(`Auto-Fix applied: ${explanation.slice(0, 50)}`);
 
-      // Automatically re-run audit on fixed architecture
+      // Automatically re-run deterministic rule-based audit on fixed architecture
       setIsAuditing(true);
       const updatedAudit = await auditArchitectureDiagram(newXml);
       setAuditResult(updatedAudit);
@@ -627,36 +965,137 @@ export const App: React.FC = () => {
     }
   };
 
-  // Feature #6: Traffic Flow Simulator
-  const handleToggleTrafficSimulation = async (targetMode?: SimulationMode) => {
-    const xmlToProcess = (await editorRef.current?.getCurrentXml()) || currentXml;
-    if (!xmlToProcess || xmlToProcess.length < 200) {
-      showToast('Canvas is empty');
+  // Data Flow Step Labels (Auto-Number, Manual Badge, Clear)
+  const handleApplyFlowLabelsXml = (newXml: string, message: string) => {
+    if (newXml && newXml !== currentXml) {
+      setUndoStack((prev) => [...prev.slice(-20), currentXml]);
+      setRedoStack([]);
+      setCurrentXml(newXml);
+      editorRef.current?.loadXml(newXml);
+    }
+    showToast(message);
+  };
+
+  const handleQuickAutoNumberFlowSteps = async () => {
+    const activeXml = (await editorRef.current?.getCurrentXml()) || currentXml;
+    const res = autoNumberFlowSteps(activeXml, { styleKind: 'circle', color: 'blue' });
+    if (res.stepCount === 0) {
+      showToast('No connected arrows found on canvas to number.');
       return;
     }
+    handleApplyFlowLabelsXml(
+      res.xml,
+      `Auto-numbered ${res.stepCount} data flow step${res.stepCount > 1 ? 's' : ''} ✓`
+    );
+  };
 
-    if (isSimulatingTraffic && !targetMode) {
+  const handleQuickClearFlowStepLabels = async () => {
+    const activeXml = (await editorRef.current?.getCurrentXml()) || currentXml;
+    const res = clearFlowStepLabels(activeXml);
+    if (res.removedCount === 0) {
+      showToast('No flow step labels found to clear.');
+      return;
+    }
+    handleApplyFlowLabelsXml(
+      res.xml,
+      `Cleared ${res.removedCount} flow step label${res.removedCount > 1 ? 's' : ''} ✓`
+    );
+  };
+
+  // Feature #6: Traffic Flow Simulator
+  const handleToggleTrafficSimulation = async (
+    targetMode?: SimulationMode,
+    targetNodeId?: string,
+    targetRate?: FlowRate,
+    toggleBadges?: boolean,
+    newMetrics?: Record<string, CustomEdgeMetric>,
+    toggleWhatIfSurge?: boolean
+  ) => {
+    let baseXml = trafficSimBaseXml;
+    if (!baseXml) {
+      baseXml = (await editorRef.current?.getCurrentXml()) || currentXml;
+      if (!baseXml || baseXml.length < 200) {
+        showToast('Canvas is empty');
+        return;
+      }
+      setTrafficSimBaseXml(baseXml);
+    }
+
+    if (
+      isSimulatingTraffic &&
+      targetMode === undefined &&
+      targetNodeId === undefined &&
+      targetRate === undefined &&
+      toggleBadges === undefined &&
+      newMetrics === undefined &&
+      toggleWhatIfSurge === undefined
+    ) {
       handleStopTrafficSimulation();
       return;
     }
 
-    const m = targetMode || simulationMode;
+    // Synchronize mode and rate seamlessly
+    let m = simulationMode;
+    let rate = trafficFlowRate;
+
+    if (targetMode !== undefined) {
+      m = targetMode;
+      rate = targetMode === 'surge' ? 'high' : targetMode === 'cache_hit' ? 'medium' : 'low';
+    } else if (targetRate !== undefined) {
+      rate = targetRate;
+      m = targetRate === 'high' ? 'surge' : targetRate === 'medium' ? 'cache_hit' : 'nominal';
+    }
+
+    const nId = targetNodeId !== undefined ? targetNodeId : trafficSelectedNodeId;
+    const badges = toggleBadges !== undefined ? toggleBadges : trafficShowBadges;
+    const metrics = newMetrics !== undefined ? newMetrics : trafficCustomMetrics;
+    const whatIf = toggleWhatIfSurge !== undefined ? toggleWhatIfSurge : trafficIsWhatIfSurge;
+
     setSimulationMode(m);
-    const animatedXml = enableTrafficSimulation(xmlToProcess, m);
+    setTrafficFlowRate(rate);
+    if (targetNodeId !== undefined) setTrafficSelectedNodeId(nId);
+    if (toggleBadges !== undefined) setTrafficShowBadges(badges);
+    if (newMetrics !== undefined) setTrafficCustomMetrics(metrics);
+    if (toggleWhatIfSurge !== undefined) setTrafficIsWhatIfSurge(whatIf);
+
+    const animatedXml = applyAdvancedTrafficSimulation(baseXml, {
+      mode: m,
+      selectedNodeId: nId,
+      flowRate: rate,
+      showBadges: badges,
+      customMetrics: metrics,
+      isWhatIfSurge: whatIf,
+      enablePackets: trafficEnablePackets,
+    });
+
     editorRef.current?.loadXml(animatedXml);
     setCurrentXml(animatedXml);
     setIsSimulatingTraffic(true);
-    showToast(`Simulating ${m.toUpperCase()} traffic flow`);
+    if (toggleWhatIfSurge) {
+      showToast('What-If Surge: Analyzing downstream throughput bottlenecks...');
+    } else if (nId && nId !== 'all') {
+      showToast(`Tracing isolated flow for selected component`);
+    } else {
+      showToast(`Simulating ${m.toUpperCase()} traffic flow (${rate.toUpperCase()} rate)`);
+    }
   };
 
   const handleStopTrafficSimulation = async () => {
-    const xmlToProcess = (await editorRef.current?.getCurrentXml()) || currentXml;
-    const cleanXml = disableTrafficSimulation(xmlToProcess);
+    const baseToRestore = trafficSimBaseXml || (await editorRef.current?.getCurrentXml()) || currentXml;
+    const cleanXml = disableTrafficSimulation(baseToRestore);
     editorRef.current?.loadXml(cleanXml);
     setCurrentXml(cleanXml);
     setIsSimulatingTraffic(false);
+    setTrafficSimBaseXml('');
+    setTrafficSelectedNodeId('all');
+    setTrafficIsWhatIfSurge(false);
     showToast('Traffic simulation stopped');
   };
+
+  const surgeBottlenecks = useMemo(() => {
+    if (!trafficIsWhatIfSurge) return [];
+    return evaluateSurgeBottlenecks(trafficSimBaseXml || currentXml, trafficCustomMetrics);
+  }, [trafficIsWhatIfSurge, trafficSimBaseXml, currentXml, trafficCustomMetrics]);
 
   // Feature #1: Chaos Engineering Blast Radius
   const topologyNodes = useMemo(() => {
@@ -713,6 +1152,91 @@ export const App: React.FC = () => {
     showToast('Chaos Monkey stopped. System restored.');
   };
 
+  // Conditional Canvas Heatmaps (Cost / Latency / Security)
+  const handleApplyHeatmap = async (mode: HeatmapMode) => {
+    const baseXml = heatmapBaseXml || (await editorRef.current?.getCurrentXml()) || currentXml;
+    if (!baseXml || baseXml.length < 150) {
+      showToast('Canvas is empty. Add components to view a heatmap.');
+      return;
+    }
+    const result = generateCanvasHeatmap(baseXml, mode);
+    if (result.scores.length === 0) {
+      showToast('No scorable components found on canvas.');
+      return;
+    }
+    if (!heatmapBaseXml) {
+      setHeatmapBaseXml(baseXml);
+    }
+    setActiveHeatmapMode(mode);
+    setHeatmapResult(result);
+    editorRef.current?.loadXml(result.heatmapXml);
+    setCurrentXml(result.heatmapXml);
+    showToast(result.summary);
+  };
+
+  const handleClearHeatmap = () => {
+    if (heatmapBaseXml) {
+      editorRef.current?.loadXml(heatmapBaseXml);
+      setCurrentXml(heatmapBaseXml);
+    }
+    setActiveHeatmapMode(null);
+    setHeatmapBaseXml(null);
+    setHeatmapResult(null);
+    showToast('Heatmap cleared. Original diagram colors restored.');
+  };
+
+  // 1-Click Architectural Pattern Injector
+  const handleInjectPattern = async (patternId: PatternId) => {
+    const baseXml = (await editorRef.current?.getCurrentXml()) || currentXml;
+    pushUndoState(baseXml);
+    const { xml: updated, addedLabel } = injectArchitecturalPattern(baseXml, patternId);
+    editorRef.current?.loadXml(updated);
+    setCurrentXml(updated);
+    setTabs((prev) => {
+      const next = prev.map((t) => (t.id === activeTabId ? { ...t, xml: updated, modifiedAt: Date.now() } : t));
+      localStorage.setItem('vdraw_workspace_tabs_v1', JSON.stringify(next));
+      return next;
+    });
+    setIsPatternInjectorOpen(false);
+    showToast(`Injected [${addedLabel}] onto canvas ✓`);
+  };
+
+  // Step-by-Step Request Debugger
+  const handleStartRequestDebugger = async () => {
+    const baseXml = (await editorRef.current?.getCurrentXml()) || currentXml;
+    const trace = traceRequestHops(baseXml);
+    if (trace.hops.length === 0) {
+      showToast('Canvas has no components to trace.');
+      return;
+    }
+    setDebugBaseXml(baseXml);
+    setDebugHops(trace.hops);
+    setDebugHopIndex(0);
+    const highlighted = highlightDebugHopXml(baseXml, trace.hops[0].nodeId);
+    editorRef.current?.loadXml(highlighted);
+    setCurrentXml(highlighted);
+    showToast(`Request Debugger started (${trace.hops.length} hops, ${trace.totalP95Ms}ms P95)`);
+  };
+
+  const handleStepRequestDebugger = (nextIdx: number) => {
+    if (!debugBaseXml || nextIdx < 0 || nextIdx >= debugHops.length) return;
+    setDebugHopIndex(nextIdx);
+    const highlighted = highlightDebugHopXml(debugBaseXml, debugHops[nextIdx].nodeId);
+    editorRef.current?.loadXml(highlighted);
+    setCurrentXml(highlighted);
+  };
+
+  const handleStopRequestDebugger = () => {
+    if (debugBaseXml) {
+      editorRef.current?.loadXml(debugBaseXml);
+      setCurrentXml(debugBaseXml);
+    }
+    setDebugHops([]);
+    setDebugHopIndex(0);
+    setDebugBaseXml(null);
+    showToast('Exited Request Debugger.');
+  };
+
   // Feature #5: Presentation & Architecture Walkthrough Mode
   const handleStartPresentation = async () => {
     let xmlToProcess = currentXml;
@@ -728,10 +1252,20 @@ export const App: React.FC = () => {
     showToast('Starting Architecture Walkthrough Mode');
   };
 
-  const handlePresentationFocus = (nodeIds: string[], isOverview?: boolean) => {
+  const handlePresentationFocus = (
+    nodeIds: string[],
+    isOverview?: boolean,
+    flowIntensity?: FlowRate,
+    isFlow?: boolean
+  ) => {
     const base = presentationBaseXml || currentXml;
     if (!base || base.length < 50) return;
-    const spotlightXml = applyPresentationSpotlight(base, nodeIds, isOverview);
+    let spotlightXml: string;
+    if (isFlow) {
+      spotlightXml = applyPresentationFlowSpotlight(base, nodeIds, flowIntensity || 'medium', isOverview);
+    } else {
+      spotlightXml = applyPresentationSpotlight(base, nodeIds, isOverview);
+    }
     editorRef.current?.loadXml(spotlightXml);
   };
 
@@ -745,16 +1279,15 @@ export const App: React.FC = () => {
     showToast('Exited Walkthrough Mode. Canvas restored.');
   };
 
-  // Purge any stale revoked API key from browser localStorage on startup
+  // Listen for programmatic requests to open the Settings & Credentials modal
   useEffect(() => {
-    try {
-      const stored = localStorage.getItem('GEMINI_API_KEY');
-      if (stored && stored.includes('AIzaSyBCdBG4Cu')) {
-        localStorage.removeItem('GEMINI_API_KEY');
-      }
-    } catch {
-      // Ignore
-    }
+    const handleOpenSettings = (e: Event) => {
+      const customEvent = e as CustomEvent<{ reason?: string }>;
+      setSettingsReason(customEvent.detail?.reason);
+      setIsSettingsOpen(true);
+    };
+    window.addEventListener(SETTINGS_OPEN_EVENT, handleOpenSettings);
+    return () => window.removeEventListener(SETTINGS_OPEN_EVENT, handleOpenSettings);
   }, []);
 
   // Global Keyboard Shortcuts (Cmd+K, Cmd+S, Cmd+Z, Cmd+Shift+Z) (#2)
@@ -797,6 +1330,13 @@ export const App: React.FC = () => {
         handleUndo();
         return;
       }
+
+      // Cmd+L (Architecture Lenses Studio)
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'l') {
+        e.preventDefault();
+        setIsLensesModalOpen(true);
+        return;
+      }
     };
 
     window.addEventListener('keydown', handleKeyDown);
@@ -805,6 +1345,30 @@ export const App: React.FC = () => {
 
   // Command Palette Items (#2)
   const commandItems: CommandItem[] = useMemo(() => [
+    {
+      id: 'cmd_ai_settings',
+      title: 'AI Settings & Credentials',
+      subtitle: 'Configure Google Gemini API key or team proxy with client-side AES-256-GCM encryption',
+      category: 'AI & Analysis',
+      icon: <Settings className="w-4 h-4 text-amber-500" />,
+      action: () => setIsSettingsOpen(true),
+    },
+    {
+      id: 'cmd_explain_architecture',
+      title: 'Explain Architecture',
+      subtitle: 'Analyze end-to-end data flow and inbound/outbound dependencies of each node',
+      category: 'AI & Analysis',
+      icon: <Network className="w-4 h-4 text-orange-500" />,
+      action: () => setIsExplainModalOpen(true),
+    },
+    {
+      id: 'cmd_ask_architecture',
+      title: 'Ask Architecture (Guardrailed Q&A)',
+      subtitle: 'Interactive Q&A bounded strictly to architecture components and data flows',
+      category: 'AI & Analysis',
+      icon: <Bot className="w-4 h-4 text-emerald-500" />,
+      action: () => setIsAskModalOpen(true),
+    },
     {
       id: 'cmd_reverse_prompt',
       title: 'Architecture → AI Prompt (Reverse Prompt)',
@@ -827,7 +1391,11 @@ export const App: React.FC = () => {
       subtitle: 'AWS, GCP, Azure retail pricing breakdown & budget optimization',
       category: 'AI & Analysis',
       icon: <Coins className="w-4 h-4 text-emerald-500" />,
-      action: () => setIsCostModalOpen(true),
+      action: async () => {
+        const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+        setCurrentXml(xml);
+        setIsCostModalOpen(true);
+      },
     },
     {
       id: 'cmd_chaos_simulation',
@@ -854,6 +1422,22 @@ export const App: React.FC = () => {
       action: () => handleStartPresentation(),
     },
     {
+      id: 'cmd_free_draw',
+      title: 'Freehand Drawing & Laser Pointer (Excalidraw Mode)',
+      subtitle: 'Sketch, annotate, and highlight freely over the canvas or guide audience with laser pointer',
+      category: 'Documentation',
+      icon: <PenTool className="w-4 h-4 text-indigo-500" />,
+      action: () => setIsFreeDrawActive((prev) => !prev),
+    },
+    {
+      id: 'cmd_sticky_note',
+      title: 'Drop Sticky Note',
+      subtitle: 'Add color-coded architecture review notes and comments to the canvas',
+      category: 'Documentation',
+      icon: <StickyNote className="w-4 h-4 text-amber-500" />,
+      action: () => handleAddStickyNote(STICKY_COLORS[0]),
+    },
+    {
       id: 'cmd_sql_erd',
       title: 'Database Schema to ERD Visualizer',
       subtitle: 'Import SQL DDL or Prisma schema into Entity Relationship Diagrams',
@@ -878,6 +1462,22 @@ export const App: React.FC = () => {
       action: handleExportStandaloneHtml,
     },
     {
+      id: 'cmd_export_presentation',
+      title: 'Export Standalone Interactive Presentation HTML Deck',
+      subtitle: 'Self-contained offline presentation slide deck with packet animations & speaker notes',
+      category: 'Documentation',
+      icon: <Presentation className="w-4 h-4 text-amber-500" />,
+      action: handleExportPresentationHtml,
+    },
+    {
+      id: 'cmd_editorial_svg',
+      title: 'Editorial Architecture Card (diagram-design)',
+      subtitle: 'Generate publication-ready editorial SVG with hairline borders and zero drop shadows',
+      category: 'Documentation',
+      icon: <Sparkles className="w-4 h-4 text-orange-500" />,
+      action: () => setIsEditorialSvgOpen(true),
+    },
+    {
       id: 'cmd_autofix_flow',
       title: 'Simulate Request Traffic Flow',
       subtitle: 'Live animated SVG pulse visualization across components',
@@ -886,12 +1486,65 @@ export const App: React.FC = () => {
       action: () => handleToggleTrafficSimulation(),
     },
     {
+      id: 'cmd_flow_labels',
+      title: 'Data Flow Step Labels (Auto-Number & Badges)',
+      subtitle: 'Attach 1, 2, 3 circles or pill labels to arrows and canvas',
+      category: 'Simulation & IaC',
+      icon: <ListOrdered className="w-4 h-4 text-blue-600" />,
+      action: async () => {
+        const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+        setCurrentXml(xml);
+        setIsFlowLabelsModalOpen(true);
+      },
+    },
+    {
+      id: 'cmd_auto_number_steps',
+      title: 'Auto-Number Flow Steps (1-Click)',
+      subtitle: 'Automatically number data flow arrows from entry points to sinks',
+      category: 'Simulation & IaC',
+      icon: <ListOrdered className="w-4 h-4 text-indigo-600" />,
+      action: () => handleQuickAutoNumberFlowSteps(),
+    },
+    {
+      id: 'cmd_clear_step_labels',
+      title: 'Clear Flow Step Labels',
+      subtitle: 'Remove all numbered step badges from canvas',
+      category: 'Simulation & IaC',
+      icon: <Trash2 className="w-4 h-4 text-rose-500" />,
+      action: () => handleQuickClearFlowStepLabels(),
+    },
+    {
       id: 'cmd_reverse_iac',
       title: 'Reverse IaC: Code to Architecture Diagram',
       subtitle: 'Import Terraform HCL, Docker Compose, or Kubernetes YAML',
       category: 'Simulation & IaC',
       icon: <FileInput className="w-4 h-4 text-[#f08705]" />,
       action: () => setIsReverseIacOpen(true),
+    },
+    {
+      id: 'cmd_architecture_lenses',
+      title: 'Architecture Lens Studio (20 Diagrams)',
+      subtitle: 'Project active diagram into C4 Level 1/2, Sequence, ERD, Network, or Threat Model',
+      category: 'Architecture Lenses',
+      shortcut: '⌘L',
+      icon: <Sparkles className="w-4 h-4 text-indigo-500" />,
+      action: async () => {
+        const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+        setCurrentXml(xml);
+        setIsLensesModalOpen(true);
+      },
+    },
+    {
+      id: 'cmd_generate_infra',
+      title: 'Generate Cloud Infrastructure (AWS / GCP / Azure)',
+      subtitle: 'Compile logical architecture into production cloud infrastructure with VPC, Multi-AZ & subnets',
+      category: 'Simulation & IaC',
+      icon: <Server className="w-4 h-4 text-orange-500" />,
+      action: async () => {
+        const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+        setCurrentXml(xml);
+        setIsGenerateInfraOpen(true);
+      },
     },
     {
       id: 'cmd_conversational_draw',
@@ -1027,42 +1680,51 @@ export const App: React.FC = () => {
   ], [currentXml, isSimulatingTraffic, simulationMode, activeTabId]);
 
   return (
-    <div className="flex flex-col h-screen w-screen overflow-hidden bg-[#fbfbfb] font-sans antialiased text-[#333333]">
+    <div
+      style={{
+        height: '100vh',
+        maxHeight: '100vh',
+        width: '100%',
+      }}
+      className="flex flex-col flex-1 h-screen w-full overflow-hidden bg-[#fbfbfb] font-sans antialiased text-[#333333]"
+    >
       {/* Top Professional Header Bar */}
       <header
-        className={`h-20 bg-[#fbfbfb] border-b border-[#e5e5e5] px-4 flex items-center justify-between z-20 select-none transition-all duration-300 ${
+        style={{ height: '64px', minHeight: '64px', display: 'flex', alignItems: 'center' }}
+        className={`h-16 bg-[#fbfbfb] border-b border-[#e5e5e5] px-3 flex items-center justify-between relative z-30 select-none shrink-0 transition-all duration-300 ${
           isPresentationActive ? 'hidden' : ''
         }`}
       >
         {/* Left: vish.al Prominent Brand Logo + Integrated Workspace Tabs */}
-        <div className="flex items-center gap-3.5 min-w-0">
+        <div className="flex items-center gap-2.5 min-w-0 shrink-0">
           {/* Prominent Brand Logo */}
-          <div className="flex items-center gap-3 cursor-pointer group select-none shrink-0" title="vish.al — Intelligent Architecture Studio">
-            <div className="h-[70px] w-auto p-1 bg-[#101012] rounded-xl border border-slate-800 shadow-md flex items-center justify-center overflow-hidden">
+          <div className="flex items-center gap-2.5 cursor-pointer group select-none shrink-0" title="vish.al — Intelligent Architecture Studio">
+            <div className="h-12 w-auto p-1 bg-[#101012] rounded-xl border border-slate-800 shadow-xs flex items-center justify-center overflow-hidden shrink-0">
               <img
                 src="/logo.jpg"
+                onError={(e) => { (e.currentTarget as HTMLImageElement).src = APP_LOGO_BASE64; }}
                 alt="vish.al"
-                className="h-full w-auto max-h-[66px] object-contain transition-transform group-hover:scale-105"
+                className="h-full w-auto max-h-[44px] object-contain transition-transform group-hover:scale-105"
               />
             </div>
             <div className="flex flex-col justify-center">
-              <div className="flex items-center text-2xl font-black tracking-tight text-slate-900 leading-none">
+              <div className="flex items-center text-xl font-black tracking-tight text-slate-900 leading-none">
                 <span>vish</span>
                 <span className="text-[#f08705] flex items-center">
                   .al
                   <span className="relative flex items-center justify-center ml-1">
-                    <Sparkles className="w-4 h-4 text-[#f08705] animate-pulse drop-shadow-[0_0_8px_rgba(240,135,5,0.7)]" />
+                    <Sparkles className="w-3.5 h-3.5 text-[#f08705] animate-pulse drop-shadow-[0_0_8px_rgba(240,135,5,0.7)]" />
                     <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-amber-400 animate-ping" />
                   </span>
                 </span>
               </div>
-              <span className="text-[9.5px] font-bold text-slate-400 tracking-wider uppercase mt-1 leading-tight">
-                Intelligent<br />Architecture Studio
+              <span className="hidden xl:inline text-[9px] font-bold text-slate-400 tracking-wider uppercase mt-0.5 leading-tight whitespace-nowrap">
+                Intelligent Architecture Studio
               </span>
             </div>
           </div>
 
-          <div className="w-[1px] h-10 bg-slate-200 mx-1 hidden sm:block shrink-0" />
+          <div className="w-[1px] h-8 bg-slate-200 mx-0.5 hidden sm:block shrink-0" />
 
           {/* Integrated Workspace Tabs (Renamable & Persistent) */}
           <WorkspaceTabs
@@ -1072,31 +1734,30 @@ export const App: React.FC = () => {
             onNewTab={handleNewTab}
             onCloseTab={handleCloseTab}
             onRenameTab={handleRenameTab}
-            className="max-w-[280px] sm:max-w-[360px]"
+            className="max-w-[130px] sm:max-w-[170px] xl:max-w-[240px]"
           />
 
           {/* Real-time Auto-save Badge */}
           <div
-            className="hidden md:flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[10px] font-semibold text-emerald-700 select-none shadow-2xs shrink-0"
+            className="hidden lg:flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-[10px] font-semibold text-emerald-700 select-none shadow-2xs shrink-0"
             title="Auto-saved to local browser storage in real time"
           >
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>Auto-saved</span>
+            <span className="hidden xl:inline">Auto-saved</span>
           </div>
         </div>
 
         {/* Right: Grouped Sub-Menus & Actions */}
-        <div ref={subMenuRef} className="flex items-center gap-1.5 text-[12px] shrink-0">
+        <div ref={subMenuRef} className="flex items-center gap-1 xl:gap-1.5 text-[11px] shrink-0 relative z-30">
           {/* Undo Button */}
           {undoStack.length > 0 && (
             <button
               type="button"
               onClick={handleUndo}
               title="Undo last change (⌘Z)"
-              className="flex items-center gap-1 px-2 py-1 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-[5px] text-[11px] font-semibold transition-all animate-in fade-in duration-150 cursor-pointer"
+              className="flex items-center gap-1 p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-[5px] text-[11px] font-semibold transition-all animate-in fade-in duration-150 cursor-pointer"
             >
               <Undo2 className="w-3.5 h-3.5 text-amber-600" />
-              <span className="hidden xl:inline">Undo</span>
             </button>
           )}
 
@@ -1106,10 +1767,9 @@ export const App: React.FC = () => {
               type="button"
               onClick={handleRedo}
               title="Redo undone change (⇧⌘Z)"
-              className="flex items-center gap-1 px-2 py-1 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-[5px] text-[11px] font-semibold transition-all animate-in fade-in duration-150 cursor-pointer"
+              className="flex items-center gap-1 p-1.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-[5px] text-[11px] font-semibold transition-all animate-in fade-in duration-150 cursor-pointer"
             >
               <Redo2 className="w-3.5 h-3.5 text-emerald-600" />
-              <span className="hidden xl:inline">Redo</span>
             </button>
           )}
 
@@ -1118,11 +1778,10 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={() => setOpenSubMenu(openSubMenu === 'ai' ? null : 'ai')}
-              className={`relative flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-bold transition-all border cursor-pointer ${
-                openSubMenu === 'ai'
+              className={`relative flex items-center gap-1 px-2 py-1 rounded-[5px] text-[11px] font-bold transition-all border cursor-pointer ${openSubMenu === 'ai'
                   ? 'bg-gradient-to-r from-orange-500 to-amber-500 text-white border-transparent shadow-xs ring-1 ring-orange-300'
                   : 'bg-gradient-to-r from-orange-50 via-amber-50/60 to-indigo-50/60 hover:from-orange-100 hover:to-indigo-100 text-slate-800 border-orange-200/90 shadow-2xs'
-              }`}
+                }`}
               title="AI Studio: Vision Upload, Prompt to Architecture, Conversational Draw"
             >
               <div className="relative flex items-center justify-center">
@@ -1134,9 +1793,8 @@ export const App: React.FC = () => {
               </div>
               <span className="tracking-tight">AI</span>
               <ChevronDown
-                className={`w-3 h-3 transition-transform duration-150 ${
-                  openSubMenu === 'ai' ? 'rotate-180 text-white' : 'text-slate-400'
-                }`}
+                className={`w-3 h-3 transition-transform duration-150 ${openSubMenu === 'ai' ? 'rotate-180 text-white' : 'text-slate-400'
+                  }`}
               />
             </button>
 
@@ -1213,9 +1871,8 @@ export const App: React.FC = () => {
                     setOpenSubMenu(null);
                     setIsCopilotBarOpen((prev) => !prev);
                   }}
-                  className={`w-full text-left px-3 py-2.5 flex items-center gap-3 transition-colors group cursor-pointer ${
-                    isCopilotBarOpen ? 'bg-indigo-50/80 hover:bg-indigo-100/70' : 'hover:bg-indigo-50/70'
-                  }`}
+                  className={`w-full text-left px-3 py-2.5 flex items-center gap-3 transition-colors group cursor-pointer ${isCopilotBarOpen ? 'bg-indigo-50/80 hover:bg-indigo-100/70' : 'hover:bg-indigo-50/70'
+                    }`}
                 >
                   <div className="relative w-9 h-9 rounded-lg bg-indigo-500/10 border border-indigo-200 flex items-center justify-center shrink-0 overflow-hidden group-hover:scale-105 transition-transform">
                     <MessagesSquare className="w-4 h-4 text-indigo-600" />
@@ -1275,31 +1932,82 @@ export const App: React.FC = () => {
                     </div>
                   </div>
                 </button>
+
+                {/* 5. Explain Architecture with flow & IO insights */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenSubMenu(null);
+                    setIsExplainModalOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2.5 flex items-center gap-3 hover:bg-orange-50/70 transition-colors group cursor-pointer border-t border-slate-100/80"
+                >
+                  <div className="relative w-9 h-9 rounded-lg bg-orange-500/10 border border-orange-200 flex items-center justify-center shrink-0 overflow-hidden group-hover:scale-105 transition-transform">
+                    <Network className="w-4 h-4 text-orange-600" />
+                    <div className="absolute inset-x-0 h-0.5 bg-gradient-to-r from-transparent via-orange-400 to-transparent animate-scan-line" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[12px] font-bold text-slate-800 group-hover:text-orange-700">
+                        Explain Architecture
+                      </span>
+                      <span className="px-1.5 py-0.2 text-[9px] font-semibold bg-orange-100 text-orange-700 rounded">
+                        Flow &amp; IO
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      End-to-end data flow &amp; complete node inbound/outbound map
+                    </div>
+                  </div>
+                </button>
+
+                {/* 6. Ask Architecture with strict guardrailed Q&A */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenSubMenu(null);
+                    setIsAskModalOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2.5 flex items-center gap-3 hover:bg-emerald-50/70 transition-colors group cursor-pointer border-t border-slate-100/80"
+                >
+                  <div className="relative w-9 h-9 rounded-lg bg-emerald-500/10 border border-emerald-200 flex items-center justify-center shrink-0 overflow-hidden group-hover:scale-105 transition-transform">
+                    <Bot className="w-4 h-4 text-emerald-600" />
+                    <ShieldCheck className="w-2.5 h-2.5 text-emerald-500 absolute top-1 right-1" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[12px] font-bold text-slate-800 group-hover:text-emerald-700">
+                        Ask Architecture
+                      </span>
+                      <span className="px-1.5 py-0.2 text-[9px] font-semibold bg-emerald-100 text-emerald-700 rounded">
+                        Guardrailed
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      Ask anything about nodes, inbound/outbound &amp; data flows
+                    </div>
+                  </div>
+                </button>
               </div>
             )}
           </div>
 
-          {/* Group 2: Align & Simulate */}
+          {/* Group 2: Design (Layout, Align, Icons, Patterns & ERD) */}
           <div className="relative">
             <button
               type="button"
               onClick={() => setOpenSubMenu(openSubMenu === 'align' ? null : 'align')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-semibold transition-all border cursor-pointer ${
-                openSubMenu === 'align'
+              className={`flex items-center gap-1 px-2 py-1 rounded-[5px] text-[11px] font-semibold transition-all border cursor-pointer ${openSubMenu === 'align'
                   ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white border-transparent shadow-xs ring-1 ring-emerald-300'
-                  : isSimulatingTraffic
-                  ? 'bg-gradient-to-r from-emerald-500 to-teal-600 text-white border-emerald-600 shadow-xs animate-pulse'
                   : 'bg-gradient-to-r from-emerald-50 via-teal-50/80 to-green-50/80 hover:from-emerald-100 hover:to-teal-100 text-emerald-900 border-emerald-200/90 shadow-2xs'
-              }`}
-              title="Align & Flow: Auto-Align, Traffic Simulation"
-            >
-              <Activity className={`w-3.5 h-3.5 ${openSubMenu === 'align' || isSimulatingTraffic ? 'text-white' : 'text-emerald-600'}`} />
-              <span className="hidden sm:inline">Align & Flow</span>
-              {isSimulatingTraffic && <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />}
-              <ChevronDown
-                className={`w-3 h-3 transition-transform duration-150 ${
-                  openSubMenu === 'align' ? 'rotate-180 text-white' : 'text-emerald-700/60'
                 }`}
+              title="Design: Auto-Align, Icons, Pattern Injectors & ERD"
+            >
+              <LayoutGrid className={`w-3.5 h-3.5 ${openSubMenu === 'align' ? 'text-white' : 'text-emerald-600'}`} />
+              <span>Design</span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform duration-150 ${openSubMenu === 'align' ? 'rotate-180 text-white' : 'text-emerald-700/60'
+                  }`}
               />
             </button>
 
@@ -1489,113 +2197,68 @@ export const App: React.FC = () => {
                 </div>
 
                 <div className="border-t border-slate-100 pt-1">
-                  {/* Traffic Simulation */}
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Icons, Patterns &amp; Data
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
                       setOpenSubMenu(null);
-                      handleToggleTrafficSimulation();
+                      handleInstantIconBeautify();
                     }}
-                    className={`w-full text-left px-3 py-2 flex items-center gap-2.5 transition-colors group cursor-pointer ${
-                      isSimulatingTraffic ? 'bg-emerald-50 hover:bg-emerald-100/70' : 'hover:bg-emerald-50/70'
-                    }`}
+                    className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-purple-50/70 transition-colors group cursor-pointer"
                   >
-                    <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
-                      isSimulatingTraffic ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600 border border-emerald-100'
-                    }`}>
-                      <Activity className={`w-4 h-4 ${isSimulatingTraffic ? 'text-white animate-pulse' : 'text-emerald-600'}`} />
-                    </div>
+                    <Sparkles className="w-4 h-4 text-purple-600 ml-1" />
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center justify-between">
-                        <span className={`text-[12px] font-semibold ${isSimulatingTraffic ? 'text-emerald-700' : 'text-slate-800 group-hover:text-emerald-700'}`}>
-                          Simulate Traffic Flow
-                        </span>
-                        {isSimulatingTraffic && (
-                          <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-emerald-600 text-white">
-                            ACTIVE
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-[11px] text-slate-500 truncate">
-                        Animate live packet requests along connections
-                      </div>
+                      <div className="text-[12px] font-semibold text-slate-800 group-hover:text-purple-700">Instant Icon Beautify</div>
+                      <div className="text-[10px] text-slate-500 truncate">Upgrade AWS, K8s &amp; DB shapes</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenSubMenu(null);
+                      handleOpenIconModal();
+                    }}
+                    className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-indigo-50/70 transition-colors group cursor-pointer"
+                  >
+                    <Layers className="w-4 h-4 text-indigo-600 ml-1" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12px] font-semibold text-slate-800 group-hover:text-indigo-700">Preview &amp; Select Icons...</div>
+                      <div className="text-[10px] text-slate-500 truncate">Customize icon matches before applying</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setOpenSubMenu(null);
+                      const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+                      setCurrentXml(xml);
+                      setIsPatternInjectorOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-teal-50/70 transition-colors group cursor-pointer"
+                  >
+                    <Plus className="w-4 h-4 text-teal-600 ml-1" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12px] font-semibold text-slate-800 group-hover:text-teal-700">Pattern Injectors</div>
+                      <div className="text-[10px] text-slate-500 truncate">1-click insert WAF, DLQ or Redis Cache</div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenSubMenu(null);
+                      setIsSqlErdOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-emerald-50/70 transition-colors group cursor-pointer"
+                  >
+                    <Table className="w-4 h-4 text-emerald-600 ml-1" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12px] font-semibold text-slate-800 group-hover:text-emerald-700">SQL / Prisma to ERD</div>
+                      <div className="text-[10px] text-slate-500 truncate">Database tables &amp; relationships visualizer</div>
                     </div>
                   </button>
                 </div>
-              </div>
-            )}
-          </div>
-
-          {/* Group 2.5: Icon Beautifier */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setOpenSubMenu(openSubMenu === 'icons' ? null : 'icons')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-semibold transition-all border cursor-pointer ${
-                openSubMenu === 'icons'
-                  ? 'bg-gradient-to-r from-purple-600 to-indigo-600 text-white border-transparent shadow-xs ring-1 ring-purple-300'
-                  : 'bg-gradient-to-r from-purple-50 via-indigo-50/80 to-violet-50/80 hover:from-purple-100 hover:to-indigo-100 text-purple-900 border-purple-200/90 shadow-2xs'
-              }`}
-              title="Icon Beautifier: Upgrade generic nodes to official AWS, GCP, Azure, K8s & DB icons"
-            >
-              <Sparkles className={`w-3.5 h-3.5 ${openSubMenu === 'icons' ? 'text-white' : 'text-purple-600'}`} />
-              <span className="hidden sm:inline">Icon Beautify</span>
-              <ChevronDown
-                className={`w-3 h-3 transition-transform duration-150 ${
-                  openSubMenu === 'icons' ? 'rotate-180 text-white' : 'text-purple-700/60'
-                }`}
-              />
-            </button>
-
-            {openSubMenu === 'icons' && (
-              <div className="absolute left-0 mt-1.5 w-76 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200 shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
-                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                  Cloud & Infra Icon Beautifier
-                </div>
-
-                {/* Instant Auto-Beautify */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenSubMenu(null);
-                    handleInstantIconBeautify();
-                  }}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-purple-50/70 transition-colors group cursor-pointer"
-                >
-                  <div className="w-7 h-7 rounded-lg bg-purple-50 text-purple-600 border border-purple-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <Sparkles className="w-4 h-4 text-purple-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-purple-700">
-                      ✨ Instant Auto-Beautify
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      Upgrade all detected AWS, K8s & DB shapes now
-                    </div>
-                  </div>
-                </button>
-
-                {/* Preview & Select Icons */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenSubMenu(null);
-                    handleOpenIconModal();
-                  }}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-indigo-50/70 transition-colors group cursor-pointer border-t border-slate-100/80"
-                >
-                  <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <Layers className="w-4 h-4 text-indigo-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-indigo-700">
-                      🔍 Preview & Select Icons...
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      Inspect matches & customize selections before applying
-                    </div>
-                  </div>
-                </button>
               </div>
             )}
           </div>
@@ -1605,31 +2268,30 @@ export const App: React.FC = () => {
             <button
               type="button"
               onClick={() => setOpenSubMenu(openSubMenu === 'security' ? null : 'security')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-semibold transition-all border cursor-pointer ${
-                openSubMenu === 'security'
+              className={`flex items-center gap-1 px-2 py-1 rounded-[5px] text-[11px] font-semibold transition-all border cursor-pointer ${openSubMenu === 'security'
                   ? 'bg-gradient-to-r from-rose-600 to-pink-600 text-white border-transparent shadow-xs ring-1 ring-rose-300'
                   : isChaosActive
-                  ? 'bg-gradient-to-r from-rose-600 to-red-600 text-white border-rose-700 shadow-xs animate-pulse font-semibold'
-                  : 'bg-gradient-to-r from-rose-50 via-pink-50/80 to-red-50/80 hover:from-rose-100 hover:to-pink-100 text-rose-900 border-rose-200/90 shadow-2xs'
-              }`}
+                    ? 'bg-gradient-to-r from-rose-600 to-red-600 text-white border-rose-700 shadow-xs animate-pulse font-semibold'
+                    : 'bg-gradient-to-r from-rose-50 via-pink-50/80 to-red-50/80 hover:from-rose-100 hover:to-pink-100 text-rose-900 border-rose-200/90 shadow-2xs'
+                }`}
               title="Security & Resilience (Audit, Threats, Chaos)"
             >
               <ShieldCheck className={`w-3.5 h-3.5 ${openSubMenu === 'security' || isChaosActive ? 'text-white' : 'text-rose-500'}`} />
-              <span>Security</span>
+              <span className="hidden xl:inline">Security &amp; Infra</span>
+              <span className="xl:hidden">Security</span>
               {isChaosActive && (
                 <span className="w-1.5 h-1.5 rounded-full bg-white animate-ping" />
               )}
               <ChevronDown
-                className={`w-3 h-3 transition-transform duration-150 ${
-                  openSubMenu === 'security' ? 'rotate-180 text-white' : 'text-rose-700/60'
-                }`}
+                className={`w-3 h-3 transition-transform duration-150 ${openSubMenu === 'security' ? 'rotate-180 text-white' : 'text-rose-700/60'
+                  }`}
               />
             </button>
 
             {openSubMenu === 'security' && (
-              <div className="absolute right-0 mt-1.5 w-68 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200 shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+              <div className="absolute right-0 mt-1.5 w-72 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200 shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
                 <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                  Security & Resilience
+                  Security, Resilience &amp; Cloud IaC
                 </div>
 
                 {/* 1. Security & SOLID Audit */}
@@ -1679,13 +2341,11 @@ export const App: React.FC = () => {
                       handleStartChaos();
                     }
                   }}
-                  className={`w-full text-left px-3 py-2 flex items-center gap-2.5 transition-colors group cursor-pointer ${
-                    isChaosActive ? 'bg-rose-50 hover:bg-rose-100/70' : 'hover:bg-amber-50/70'
-                  }`}
+                  className={`w-full text-left px-3 py-2 flex items-center gap-2.5 transition-colors group cursor-pointer ${isChaosActive ? 'bg-rose-50 hover:bg-rose-100/70' : 'hover:bg-amber-50/70'
+                    }`}
                 >
-                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${
-                    isChaosActive ? 'bg-rose-600 text-white' : 'bg-amber-50 text-amber-600 border border-amber-100'
-                  }`}>
+                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform ${isChaosActive ? 'bg-rose-600 text-white' : 'bg-amber-50 text-amber-600 border border-amber-100'
+                    }`}>
                     <Flame className={`w-4 h-4 ${isChaosActive ? 'text-white animate-bounce' : 'text-amber-600'}`} />
                   </div>
                   <div className="flex-1 min-w-0">
@@ -1702,146 +2362,399 @@ export const App: React.FC = () => {
                     <div className="text-[11px] text-slate-500 truncate">Inject failures & test blast radius</div>
                   </div>
                 </button>
+
+                <div className="border-t border-slate-100 mt-1 pt-1">
+                  <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Infrastructure &amp; IaC
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setOpenSubMenu(null);
+                      const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+                      setCurrentXml(xml);
+                      setTabs((prev) => {
+                        const updated = prev.map((t) =>
+                          t.id === activeTabId ? { ...t, xml, modifiedAt: Date.now() } : t
+                        );
+                        localStorage.setItem('vdraw_workspace_tabs_v1', JSON.stringify(updated));
+                        return updated;
+                      });
+                      setIsGenerateInfraOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-orange-50/70 transition-colors group cursor-pointer"
+                  >
+                    <Cloud className="w-4 h-4 text-orange-600 ml-1" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12px] font-semibold text-slate-800 group-hover:text-orange-700">Cloud Infrastructure (AWS)</div>
+                      <div className="text-[10px] text-slate-500 truncate">Route 53, ALB, ECS, Lambda, MSK &amp; Subnets</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpenSubMenu(null);
+                      setIsReverseIacOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-amber-50/70 transition-colors group cursor-pointer"
+                  >
+                    <FileInput className="w-4 h-4 text-amber-600 ml-1" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12px] font-semibold text-slate-800 group-hover:text-amber-700">Import IaC</div>
+                      <div className="text-[10px] text-slate-500 truncate">Reverse Terraform, Compose, K8s to diagram</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setOpenSubMenu(null);
+                      const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+                      setCurrentXml(xml);
+                      setIsExportCodeOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-indigo-50/70 transition-colors group cursor-pointer"
+                  >
+                    <FileOutput className="w-4 h-4 text-indigo-600 ml-1" />
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12px] font-semibold text-slate-800 group-hover:text-indigo-700">Export IaC &amp; Code</div>
+                      <div className="text-[10px] text-slate-500 truncate">Terraform HCL, Mermaid.js &amp; Compose</div>
+                    </div>
+                  </button>
+                </div>
               </div>
             )}
           </div>
 
-          {/* Group 4: IaC & Docs */}
+          {/* Group 4.5: Architecture Lenses (20 Diagrams Suite) */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => setOpenSubMenu(openSubMenu === 'iac' ? null : 'iac')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-semibold transition-all border cursor-pointer ${
-                openSubMenu === 'iac'
-                  ? 'bg-gradient-to-r from-indigo-600 to-blue-600 text-white border-transparent shadow-xs ring-1 ring-indigo-300'
-                  : 'bg-gradient-to-r from-indigo-50 via-blue-50/80 to-sky-50/80 hover:from-indigo-100 hover:to-blue-100 text-indigo-900 border-indigo-200/90 shadow-2xs'
+              onClick={() => setOpenSubMenu(openSubMenu === 'lenses' ? null : 'lenses')}
+              className={`flex items-center gap-1 px-2 py-1 rounded-[5px] text-[11px] font-bold transition-all border cursor-pointer ${
+                openSubMenu === 'lenses'
+                  ? 'bg-gradient-to-r from-indigo-600 to-purple-600 text-white border-transparent shadow-xs ring-1 ring-indigo-300'
+                  : 'bg-gradient-to-r from-indigo-50 via-purple-50/70 to-blue-50/70 hover:from-indigo-100 hover:to-purple-100 text-indigo-950 border-indigo-200/90 shadow-2xs'
               }`}
-              title="IaC & Docs (Import IaC, Export IaC, Spec)"
+              title="Architecture Lenses: 20 Engineering Views across 6 Domains"
             >
-              <FileInput className={`w-3.5 h-3.5 ${openSubMenu === 'iac' ? 'text-white' : 'text-indigo-600'}`} />
-              <span>IaC & Docs</span>
+              <Sparkles className={`w-3.5 h-3.5 ${openSubMenu === 'lenses' ? 'text-white' : 'text-indigo-600'}`} />
+              <span className="hidden xl:inline">Lenses</span>
+              <span className="xl:hidden">Lenses</span>
+              <span className={`px-1 py-0.2 rounded text-[8.5px] font-extrabold hidden xl:inline ${
+                openSubMenu === 'lenses' ? 'bg-white/20 text-white' : 'bg-indigo-100 text-indigo-700'
+              }`}>
+                20
+              </span>
               <ChevronDown
                 className={`w-3 h-3 transition-transform duration-150 ${
-                  openSubMenu === 'iac' ? 'rotate-180 text-white' : 'text-indigo-700/60'
+                  openSubMenu === 'lenses' ? 'rotate-180 text-white' : 'text-indigo-700/60'
                 }`}
               />
             </button>
 
-            {openSubMenu === 'iac' && (
-              <div className="absolute right-0 mt-1.5 w-68 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200 shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
-                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                  Infrastructure & Documentation
+            {openSubMenu === 'lenses' && (
+              <div className="absolute right-0 mt-1.5 w-78 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200 shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100 flex items-center justify-between">
+                  <span>20 Architecture Lenses</span>
+                  <span className="px-1.5 py-0.2 rounded text-[9px] font-extrabold bg-indigo-100 text-indigo-700">
+                    6 Domains
+                  </span>
                 </div>
 
-                {/* 1. Import Reverse IaC */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenSubMenu(null);
-                    setIsReverseIacOpen(true);
-                  }}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-amber-50/70 transition-colors group cursor-pointer"
-                >
-                  <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <FileInput className="w-4 h-4 text-amber-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-amber-700">Import IaC</div>
-                    <div className="text-[11px] text-slate-500 truncate">Reverse Terraform, Compose, K8s to diagram</div>
-                  </div>
-                </button>
-
-                {/* 2. Export IaC & Code */}
+                {/* 1. Open Full 20-Lens Studio */}
                 <button
                   type="button"
                   onClick={async () => {
                     setOpenSubMenu(null);
                     const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
                     setCurrentXml(xml);
-                    setIsExportCodeOpen(true);
+                    setSelectedLensId('c4_context');
+                    setIsLensesModalOpen(true);
                   }}
                   className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-indigo-50/70 transition-colors group cursor-pointer"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <FileOutput className="w-4 h-4 text-indigo-600" />
+                  <div className="w-7 h-7 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform shadow-xs">
+                    <Sparkles className="w-4 h-4 text-white" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-indigo-700">Export IaC & Code</div>
-                    <div className="text-[11px] text-slate-500 truncate">Terraform HCL, Mermaid.js & Compose</div>
+                    <div className="text-[12px] font-bold text-slate-900 group-hover:text-indigo-700 flex items-center gap-1.5">
+                      Open 20-Lens Studio
+                      <span className="px-1 py-0.2 rounded text-[8.5px] font-extrabold bg-purple-100 text-purple-800">
+                        Suite
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      Full interactive matrix across all 6 domains
+                    </div>
                   </div>
                 </button>
 
-                {/* 3. Tech Spec & ADR */}
+                <div className="px-3 pt-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-t border-slate-100 mt-1">
+                  Phase 1: Alignment &amp; Runtime Lenses
+                </div>
+
+                {/* 2. C4 Level 1: System Context */}
                 <button
                   type="button"
-                  onClick={() => {
+                  onClick={async () => {
                     setOpenSubMenu(null);
-                    handleGenerateTechSpec();
+                    const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+                    setCurrentXml(xml);
+                    setSelectedLensId('c4_context');
+                    setIsLensesModalOpen(true);
                   }}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-blue-50/70 transition-colors group cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-slate-50 transition-colors group cursor-pointer"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <FileText className="w-4 h-4 text-blue-600" />
+                  <div className="w-6 h-6 rounded-md bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0">
+                    <Layers className="w-3.5 h-3.5" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-blue-700">Architecture Spec & ADR</div>
-                    <div className="text-[11px] text-slate-500 truncate">Generate system technical specification</div>
+                    <div className="text-[11.5px] font-semibold text-slate-800 group-hover:text-blue-700">
+                      System Context (C4 Level 1)
+                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">
+                      Actors, System boundary &amp; external SaaS
+                    </div>
+                  </div>
+                </button>
+
+                {/* 3. C4 Level 2: Container Architecture */}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setOpenSubMenu(null);
+                    const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+                    setCurrentXml(xml);
+                    setSelectedLensId('c4_container');
+                    setIsLensesModalOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-slate-50 transition-colors group cursor-pointer"
+                >
+                  <div className="w-6 h-6 rounded-md bg-indigo-50 text-indigo-600 border border-indigo-100 flex items-center justify-center shrink-0">
+                    <Server className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[11.5px] font-semibold text-slate-800 group-hover:text-indigo-700">
+                      Container Architecture (C4 Level 2)
+                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">
+                      APIs, microservices, Kafka, databases &amp; protocols
+                    </div>
+                  </div>
+                </button>
+
+                {/* 4. Dynamic Sequence Diagram */}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setOpenSubMenu(null);
+                    const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+                    setCurrentXml(xml);
+                    setSelectedLensId('sequence');
+                    setIsLensesModalOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-slate-50 transition-colors group cursor-pointer"
+                >
+                  <div className="w-6 h-6 rounded-md bg-purple-50 text-purple-600 border border-purple-100 flex items-center justify-center shrink-0">
+                    <GitCommit className="w-3.5 h-3.5" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[11.5px] font-semibold text-slate-800 group-hover:text-purple-700">
+                      Dynamic Sequence Diagram
+                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">
+                      Traced call lifecycle, timeouts &amp; retries
+                    </div>
                   </div>
                 </button>
               </div>
             )}
           </div>
 
-          {/* Group 5: Miscellaneous (Cost, ERD, History, ⌘K, Present) */}
+          {/* Group 5: Simulate & Cost (Heatmaps, Traffic, 10x What-If, Debugger, FinOps, SLA) */}
           <div className="relative">
             <button
               type="button"
-              onClick={() => setOpenSubMenu(openSubMenu === 'misc' ? null : 'misc')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-semibold transition-all border cursor-pointer ${
-                openSubMenu === 'misc'
-                  ? 'bg-gradient-to-r from-purple-600 to-violet-600 text-white border-transparent shadow-xs ring-1 ring-purple-300'
-                  : 'bg-gradient-to-r from-purple-50 via-fuchsia-50/80 to-violet-50/80 hover:from-purple-100 hover:to-fuchsia-100 text-purple-900 border-purple-200/90 shadow-2xs'
+              onClick={() => setOpenSubMenu(openSubMenu === 'simulate' ? null : 'simulate')}
+              className={`flex items-center gap-1 px-2 py-1 rounded-[5px] text-[11px] font-semibold transition-all border cursor-pointer ${
+                openSubMenu === 'simulate'
+                  ? 'bg-gradient-to-r from-amber-600 to-orange-600 text-white border-transparent shadow-xs ring-1 ring-amber-300'
+                  : isSimulatingTraffic || activeHeatmapMode || debugHops.length > 0
+                    ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white border-amber-600 shadow-xs animate-pulse'
+                    : 'bg-gradient-to-r from-amber-50 via-orange-50/80 to-yellow-50/80 hover:from-amber-100 hover:to-orange-100 text-amber-900 border-amber-200/90 shadow-2xs'
               }`}
-              title="Miscellaneous: Cost, Latency & SLA, ERD, History, ⌘K, Present"
+              title="Simulate & Cost: Heatmaps, Traffic, 10x What-If, Debugger, FinOps & SLA"
             >
-              <Layers className={`w-3.5 h-3.5 ${openSubMenu === 'misc' ? 'text-white' : 'text-purple-600'}`} />
-              <span>Misc</span>
+              <TrendingUp className={`w-3.5 h-3.5 ${openSubMenu === 'simulate' || isSimulatingTraffic || activeHeatmapMode || debugHops.length > 0 ? 'text-white' : 'text-amber-600'}`} />
+              <span>Simulate</span>
               <ChevronDown
-                className={`w-3 h-3 transition-transform duration-150 ${
-                  openSubMenu === 'misc' ? 'rotate-180 text-white' : 'text-purple-700/60'
-                }`}
+                className={`w-3 h-3 transition-transform duration-150 ${openSubMenu === 'simulate' ? 'rotate-180 text-white' : 'text-amber-700/60'}`}
               />
             </button>
 
-            {openSubMenu === 'misc' && (
-              <div className="absolute right-0 mt-1.5 w-68 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200 shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+            {openSubMenu === 'simulate' && (
+              <div className="absolute right-0 mt-1.5 w-72 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200 shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
                 <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                  Miscellaneous Tools
+                  Simulate, Cost &amp; Runtime Analysis
                 </div>
 
-                {/* 1. Cloud Cost & FinOps */}
+                {/* Canvas Heatmaps */}
                 <button
                   type="button"
                   onClick={() => {
                     setOpenSubMenu(null);
-                    setIsCostModalOpen(true);
+                    if (activeHeatmapMode) handleClearHeatmap();
+                    else handleApplyHeatmap('cost');
                   }}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-emerald-50/70 transition-colors group cursor-pointer"
+                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-amber-50/70 transition-colors group cursor-pointer"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <Coins className="w-4 h-4 text-emerald-600" />
+                  <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0">
+                    <Flame className="w-4 h-4 text-amber-600" />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-emerald-700">
-                      Cloud Cost & FinOps
+                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-amber-700 flex items-center justify-between">
+                      <span>Canvas Heatmaps</span>
+                      {activeHeatmapMode && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-amber-100 text-amber-800">ACTIVE</span>
+                      )}
                     </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      AWS, GCP & Azure pricing breakdown
-                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">Cost, P95 latency &amp; security overlays</div>
                   </div>
                 </button>
 
-                {/* 2. Latency, SLA & Availability */}
+                {/* Simulate Traffic Flow */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenSubMenu(null);
+                    handleToggleTrafficSimulation();
+                  }}
+                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-emerald-50/70 transition-colors group cursor-pointer"
+                >
+                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 ${isSimulatingTraffic ? 'bg-emerald-600 text-white' : 'bg-emerald-50 text-emerald-600 border border-emerald-100'}`}>
+                    <Activity className="w-4 h-4" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-emerald-700 flex items-center justify-between">
+                      <span>Simulate Traffic Flow</span>
+                      {isSimulatingTraffic && (
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-600 text-white">ACTIVE</span>
+                      )}
+                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">Animate live packet requests along edges</div>
+                  </div>
+                </button>
+
+                {/* Data Flow Step Labels */}
+                <div className="border-t border-slate-100 mt-1 pt-1">
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setOpenSubMenu(null);
+                      const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+                      setCurrentXml(xml);
+                      setIsFlowLabelsModalOpen(true);
+                    }}
+                    className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-blue-50/70 transition-colors group cursor-pointer"
+                  >
+                    <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0">
+                      <ListOrdered className="w-4 h-4 text-blue-600" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-[12px] font-semibold text-slate-800 group-hover:text-blue-700 flex items-center justify-between">
+                        <span>Data Flow Step Labels...</span>
+                        <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-100 text-blue-700">NEW</span>
+                      </div>
+                      <div className="text-[10px] text-slate-500 truncate">1, 2, 3 circles, pills &amp; edge sequencer</div>
+                    </div>
+                  </button>
+                  <div className="px-3 pb-1.5 flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenSubMenu(null);
+                        handleQuickAutoNumberFlowSteps();
+                      }}
+                      className="flex-1 px-2 py-1 bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 rounded text-[10px] font-semibold cursor-pointer transition-colors"
+                    >
+                      Auto-Number
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpenSubMenu(null);
+                        handleQuickClearFlowStepLabels();
+                      }}
+                      className="px-2 py-1 bg-slate-50 hover:bg-rose-50 text-slate-600 hover:text-rose-600 border border-slate-200 hover:border-rose-200 rounded text-[10px] font-semibold cursor-pointer transition-colors"
+                    >
+                      Clear Labels
+                    </button>
+                  </div>
+                </div>
+
+                {/* 10x What-If Scale Slider */}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setOpenSubMenu(null);
+                    const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+                    setCurrentXml(xml);
+                    setIsWhatIfOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-rose-50/70 transition-colors group cursor-pointer"
+                >
+                  <div className="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 border border-rose-100 flex items-center justify-center shrink-0">
+                    <TrendingUp className="w-4 h-4 text-rose-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-rose-700">10x What-If Scale Slider</div>
+                    <div className="text-[10px] text-slate-500 truncate">Stress-test cost, saturation &amp; P95 at peak load</div>
+                  </div>
+                </button>
+
+                {/* Request Hop Debugger */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenSubMenu(null);
+                    if (debugHops.length > 0) handleStopRequestDebugger();
+                    else handleStartRequestDebugger();
+                  }}
+                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-violet-50/70 transition-colors group cursor-pointer"
+                >
+                  <div className="w-7 h-7 rounded-lg bg-violet-50 text-violet-600 border border-violet-100 flex items-center justify-center shrink-0">
+                    <Activity className="w-4 h-4 text-violet-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-violet-700">Request Hop Debugger</div>
+                    <div className="text-[10px] text-slate-500 truncate">Step-by-step protocol, auth &amp; P95 trace</div>
+                  </div>
+                </button>
+
+                {/* Cloud Cost & FinOps */}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setOpenSubMenu(null);
+                    const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+                    setCurrentXml(xml);
+                    setIsCostModalOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-emerald-50/70 transition-colors group cursor-pointer border-t border-slate-100"
+                >
+                  <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0">
+                    <Coins className="w-4 h-4 text-emerald-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-emerald-700">Cloud Cost &amp; FinOps</div>
+                    <div className="text-[10px] text-slate-500 truncate">AWS, GCP &amp; Azure pricing breakdown</div>
+                  </div>
+                </button>
+
+                {/* Latency & SLA */}
                 <button
                   type="button"
                   onClick={() => {
@@ -1850,47 +2763,110 @@ export const App: React.FC = () => {
                   }}
                   className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-teal-50/70 transition-colors group cursor-pointer"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 border border-teal-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                  <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-600 border border-teal-100 flex items-center justify-center shrink-0">
                     <Timer className="w-4 h-4 text-teal-600" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-1.5">
-                      <span className="text-[12px] font-semibold text-slate-800 group-hover:text-teal-700">
-                        Latency & SLA
-                      </span>
-                      <span className="px-1.5 py-0.2 text-[9px] font-bold bg-teal-100 text-teal-800 rounded">
-                        99.99%
-                      </span>
+                      <span className="text-[12px] font-semibold text-slate-800 group-hover:text-teal-700">Latency &amp; SLA</span>
+                      <span className="px-1.5 py-0.2 text-[9px] font-bold bg-teal-100 text-teal-800 rounded">99.99%</span>
                     </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      Composite availability, P95 & bottleneck tracer
-                    </div>
+                    <div className="text-[10px] text-slate-500 truncate">Composite availability, P95 &amp; bottleneck tracer</div>
+                  </div>
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Group: Review & Workshop Studio (Sticky Notes, Free Draw, Timer) */}
+          <WorkshopSubMenu
+            isOpen={openSubMenu === 'workshop'}
+            onToggle={() => setOpenSubMenu(openSubMenu === 'workshop' ? null : 'workshop')}
+            onClose={() => setOpenSubMenu(null)}
+            onAddStickyNote={handleAddStickyNote}
+            isFreeDrawActive={isFreeDrawActive}
+            onToggleFreeDraw={() => {
+              setIsFreeDrawActive(!isFreeDrawActive);
+              if (!isFreeDrawActive) {
+                showToast('✏️ Free Draw Mode active! (V: Select, P: Pen, H: Highlighter, K: Laser, Esc: Exit)');
+              }
+            }}
+            onToast={showToast}
+          />
+
+          {/* Group 6: Docs & Export */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setOpenSubMenu(openSubMenu === 'export' ? null : 'export')}
+              className={`flex items-center gap-1 px-2 py-1 rounded-[5px] text-[11px] font-semibold transition-all border cursor-pointer ${openSubMenu === 'export'
+                  ? 'bg-slate-800 text-white border-transparent shadow-xs ring-1 ring-slate-400'
+                  : 'bg-gradient-to-r from-slate-100 via-gray-100/90 to-zinc-100 hover:from-slate-200 hover:to-gray-200 text-slate-800 border-slate-300/80 shadow-2xs'
+                }`}
+              title="Docs & Export (MADR, Tech Spec, History, Present, Save)"
+            >
+              <Download className={`w-3.5 h-3.5 ${openSubMenu === 'export' ? 'text-white' : 'text-slate-700'}`} />
+              <span className="hidden xl:inline">Docs &amp; Export</span>
+              <span className="xl:hidden">Export</span>
+              <ChevronDown
+                className={`w-3 h-3 transition-transform duration-150 ${openSubMenu === 'export' ? 'rotate-180 text-white' : 'text-slate-500'
+                  }`}
+              />
+            </button>
+
+            {openSubMenu === 'export' && (
+              <div className="absolute right-0 mt-1.5 w-72 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200 shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                  Docs, Review &amp; History
+                </div>
+
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setOpenSubMenu(null);
+                    const xml = (await editorRef.current?.getCurrentXml()) || currentXml;
+                    setCurrentXml(xml);
+                    setIsMadrOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-indigo-50/70 transition-colors group cursor-pointer"
+                >
+                  <FileText className="w-4 h-4 text-indigo-600 ml-1" />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-indigo-700">MADR 3.0 &amp; ARB Sign-Off</div>
+                    <div className="text-[10px] text-slate-500 truncate">Stateless ADR records &amp; printable PDF 1-pager</div>
                   </div>
                 </button>
 
-                {/* 3. SQL / Prisma to ERD */}
                 <button
                   type="button"
                   onClick={() => {
                     setOpenSubMenu(null);
-                    setIsSqlErdOpen(true);
+                    handleGenerateTechSpec();
                   }}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-emerald-50/70 transition-colors group cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-blue-50/70 transition-colors group cursor-pointer"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 border border-emerald-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <Table className="w-4 h-4 text-emerald-600" />
-                  </div>
+                  <FileText className="w-4 h-4 text-blue-600 ml-1" />
                   <div className="flex-1 min-w-0">
-                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-emerald-700">
-                      SQL / Prisma to ERD
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      Database tables & relationships visualizer
-                    </div>
+                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-blue-700">Architecture Spec &amp; ADR</div>
+                    <div className="text-[10px] text-slate-500 truncate">Generate full system technical specification</div>
                   </div>
                 </button>
 
-                {/* 3. Version History */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenSubMenu(null);
+                    handleStartPresentation();
+                  }}
+                  className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-blue-50/70 transition-colors group cursor-pointer"
+                >
+                  <Presentation className="w-4 h-4 text-blue-600 ml-1" />
+                  <div className="flex-1 min-w-0">
+                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-blue-700">Presentation Mode</div>
+                    <div className="text-[10px] text-slate-500 truncate">Architecture spotlight &amp; slide tour</div>
+                  </div>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1898,98 +2874,32 @@ export const App: React.FC = () => {
                     setVersions(getAllVersions());
                     setIsVersionHistoryOpen(true);
                   }}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-slate-100 transition-colors group cursor-pointer"
+                  className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-slate-100 transition-colors group cursor-pointer"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-slate-100 text-slate-600 border border-slate-200 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <History className="w-4 h-4 text-slate-600" />
-                  </div>
+                  <History className="w-4 h-4 text-slate-600 ml-1" />
                   <div className="flex-1 min-w-0">
-                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-slate-900">
-                      Revision History
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      Time-travel restore & snapshot versions
-                    </div>
+                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-slate-900">Revision History</div>
+                    <div className="text-[10px] text-slate-500 truncate">Time-travel restore &amp; snapshot versions</div>
                   </div>
                 </button>
 
-                {/* 4. Presentation Mode */}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setOpenSubMenu(null);
-                    handleStartPresentation();
-                  }}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-blue-50/70 transition-colors group cursor-pointer"
-                >
-                  <div className="w-7 h-7 rounded-lg bg-blue-50 text-blue-600 border border-blue-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <Presentation className="w-4 h-4 text-blue-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-[12px] font-semibold text-slate-800 group-hover:text-blue-700">
-                      Presentation Mode
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      Architecture spotlight & slide tour
-                    </div>
-                  </div>
-                </button>
-
-                {/* 5. Command Palette */}
                 <button
                   type="button"
                   onClick={() => {
                     setOpenSubMenu(null);
                     setIsCommandPaletteOpen(true);
                   }}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-amber-50/70 transition-colors group cursor-pointer border-t border-slate-100"
+                  className="w-full text-left px-3 py-1.5 flex items-center gap-2.5 hover:bg-amber-50/70 transition-colors group cursor-pointer"
                 >
-                  <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 border border-amber-100 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                    <Command className="w-4 h-4 text-amber-600" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[12px] font-semibold text-slate-800 group-hover:text-amber-700">
-                        Command Palette
-                      </span>
-                      <span className="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">
-                        ⌘K
-                      </span>
-                    </div>
-                    <div className="text-[11px] text-slate-500 truncate">
-                      Search actions, tools & shortcuts
-                    </div>
+                  <Command className="w-4 h-4 text-amber-600 ml-1" />
+                  <div className="flex-1 min-w-0 flex items-center justify-between">
+                    <span className="text-[12px] font-semibold text-slate-800 group-hover:text-amber-700">Command Palette</span>
+                    <span className="px-1.5 py-0.2 rounded font-mono text-[9px] font-bold bg-slate-100 text-slate-600 border border-slate-200">⌘K</span>
                   </div>
                 </button>
-              </div>
-            )}
-          </div>
 
-          {/* Group 6: Save & Export (Save, PNG, SVG) */}
-          <div className="relative">
-            <button
-              type="button"
-              onClick={() => setOpenSubMenu(openSubMenu === 'export' ? null : 'export')}
-              className={`flex items-center gap-1.5 px-2.5 py-1 rounded-[5px] text-[12px] font-semibold transition-all border cursor-pointer ${
-                openSubMenu === 'export'
-                  ? 'bg-slate-800 text-white border-transparent shadow-xs ring-1 ring-slate-400'
-                  : 'bg-gradient-to-r from-slate-100 via-gray-100/90 to-zinc-100 hover:from-slate-200 hover:to-gray-200 text-slate-800 border-slate-300/80 shadow-2xs'
-              }`}
-              title="Save & Export (Save .drawio, PNG, SVG)"
-            >
-              <Download className={`w-3.5 h-3.5 ${openSubMenu === 'export' ? 'text-white' : 'text-slate-700'}`} />
-              <span>Export</span>
-              <ChevronDown
-                className={`w-3 h-3 transition-transform duration-150 ${
-                  openSubMenu === 'export' ? 'rotate-180 text-white' : 'text-slate-500'
-                }`}
-              />
-            </button>
-
-            {openSubMenu === 'export' && (
-              <div className="absolute right-0 mt-1.5 w-64 bg-white/95 backdrop-blur-md rounded-xl border border-slate-200 shadow-xl py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
-                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                  Save & Export Diagram
+                <div className="px-3 py-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400 border-t border-b border-slate-100 mt-1">
+                  Save &amp; Export Diagram
                 </div>
 
                 {/* 1. Save .drawio */}
@@ -2086,6 +2996,33 @@ export const App: React.FC = () => {
                   </div>
                 </button>
 
+                {/* 5. Editorial Architecture SVG Card (diagram-design) */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpenSubMenu(null);
+                    setIsEditorialSvgOpen(true);
+                  }}
+                  className="w-full text-left px-3 py-2 flex items-center gap-2.5 hover:bg-orange-50/70 transition-colors group cursor-pointer"
+                >
+                  <div className="w-7 h-7 rounded-lg bg-orange-50 text-orange-600 border border-orange-200 flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                    <Sparkles className="w-4 h-4 text-orange-600" />
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-1.5">
+                      <span className="text-[12px] font-semibold text-slate-800 group-hover:text-orange-700">
+                        Editorial SVG Card
+                      </span>
+                      <span className="px-1.5 py-0.2 text-[9px] font-bold bg-purple-100 text-purple-800 rounded">
+                        diagram-design
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-500 truncate">
+                      Publication &amp; pitch-deck card with hairline borders
+                    </div>
+                  </div>
+                </button>
+
                 {/* Canvas utilities divider */}
                 <div className="my-1 border-t border-slate-100" />
 
@@ -2119,11 +3056,34 @@ export const App: React.FC = () => {
               </div>
             )}
           </div>
+
+          {/* Settings & Credentials */}
+          <button
+            type="button"
+            onClick={() => setIsSettingsOpen(true)}
+            className="flex items-center gap-1 px-2 py-1 rounded-[5px] text-[11px] font-semibold transition-all border cursor-pointer bg-gradient-to-r from-zinc-100 via-gray-100/90 to-slate-100 hover:from-zinc-200 hover:to-slate-200 text-zinc-700 border-zinc-300/80 shadow-2xs"
+            title="AI Settings & Credentials (API Key & Proxy)"
+          >
+            <Settings className="w-3.5 h-3.5 text-zinc-600" />
+            <span className="hidden xl:inline">Settings</span>
+          </button>
         </div>
       </header>
 
       {/* Main Draw.io Editor Canvas */}
-      <main className="flex-1 relative overflow-hidden">
+      <main
+        style={{
+          flex: '1 1 0%',
+          display: 'flex',
+          flexDirection: 'column',
+          position: 'relative',
+          width: '100%',
+          height: 'calc(100vh - 64px)',
+          minHeight: 'calc(100vh - 64px)',
+          overflow: 'hidden',
+        }}
+        className="flex-1 relative overflow-hidden min-h-0 w-full h-[calc(100vh-64px)] flex flex-col"
+      >
         <DrawioEditor
           ref={editorRef}
           initialXml={currentXml}
@@ -2131,6 +3091,14 @@ export const App: React.FC = () => {
           onExportSuccess={(_, filename) => {
             showToast(`Downloaded ${filename} to your Downloads folder! ✓`);
           }}
+        />
+
+        {/* Feature #3: Excalidraw-inspired Freehand Drawing, Highlighter & Laser Pointer Overlay */}
+        <FreeDrawOverlay
+          isActive={isFreeDrawActive}
+          onOpen={() => setIsFreeDrawActive(true)}
+          onClose={() => setIsFreeDrawActive(false)}
+          onToast={showToast}
         />
       </main>
 
@@ -2156,11 +3124,89 @@ export const App: React.FC = () => {
         onInsertDiagram={(xml, mode) => handleInsertDiagram(xml, mode)}
       />
 
+      {/* Feature: Explain Architecture (Flow & IO) Modal */}
+      <ExplainArchitectureModal
+        isOpen={isExplainModalOpen}
+        onClose={() => setIsExplainModalOpen(false)}
+        xml={currentXml}
+      />
+
+      {/* Feature: Ask Architecture (Guardrailed Q&A) Modal */}
+      <AskArchitectureModal
+        isOpen={isAskModalOpen}
+        onClose={() => setIsAskModalOpen(false)}
+        xml={currentXml}
+      />
+
       {/* Feature #3: Export Code Modal */}
       <ExportCodeModal
         isOpen={isExportCodeOpen}
         onClose={() => setIsExportCodeOpen(false)}
         xml={currentXml}
+        tabs={tabs}
+        activeTabId={activeTabId}
+      />
+
+      {/* Editorial Architecture SVG Modal (diagram-design) */}
+      <EditorialSvgModal
+        isOpen={isEditorialSvgOpen}
+        onClose={() => setIsEditorialSvgOpen(false)}
+        xml={currentXml}
+      />
+
+      {/* Cloud Infrastructure Generator Modal (next-ai-draw-io inspired) */}
+      <GenerateInfraModal
+        isOpen={isGenerateInfraOpen}
+        onClose={() => setIsGenerateInfraOpen(false)}
+        xml={currentXml}
+        onOpenInNewTab={handleOpenInfraInNewTab}
+        onReplaceCanvas={async (xml) => {
+          const currentDiagramXml = (await editorRef.current?.getCurrentXml()) || currentXml;
+          pushUndoState(currentDiagramXml);
+          saveDiagramVersion(activeTabId, currentDiagramXml, 'Before Canvas Replace');
+          setVersions(getAllVersions());
+
+          const clean = sanitizeAndHealXml(xml, true);
+          editorRef.current?.loadXml(clean);
+          setCurrentXml(clean);
+          setTabs((prev) => {
+            const updated = prev.map((t) =>
+              t.id === activeTabId ? { ...t, xml: clean, modifiedAt: Date.now() } : t
+            );
+            localStorage.setItem('vdraw_workspace_tabs_v1', JSON.stringify(updated));
+            return updated;
+          });
+          showToast('Updated canvas with cloud infrastructure diagram ✓');
+        }}
+        onAppendPage={handleAppendInfraPage}
+      />
+
+      {/* Architecture Lenses Studio Modal (20 Diagrams Suite) */}
+      <ArchitectureLensesModal
+        isOpen={isLensesModalOpen}
+        onClose={() => setIsLensesModalOpen(false)}
+        xml={currentXml}
+        initialLensId={selectedLensId}
+        onApplyToCanvas={async (title, lensXml) => {
+          const currentDiagramXml = (await editorRef.current?.getCurrentXml()) || currentXml;
+          pushUndoState(currentDiagramXml);
+          saveDiagramVersion(activeTabId, currentDiagramXml, `Before Lens: ${title}`);
+          setVersions(getAllVersions());
+
+          const clean = sanitizeAndHealXml(lensXml, false);
+          editorRef.current?.loadXml(clean);
+          setCurrentXml(clean);
+          setTabs((prev) => {
+            const updated = prev.map((t) =>
+              t.id === activeTabId ? { ...t, xml: clean, modifiedAt: Date.now() } : t
+            );
+            localStorage.setItem('vdraw_workspace_tabs_v1', JSON.stringify(updated));
+            return updated;
+          });
+          showToast(`Applied ${title} directly to canvas ✓`);
+        }}
+        onOpenInNewTab={handleOpenInfraInNewTab}
+        onAppendPage={handleAppendInfraPage}
       />
 
       {/* Feature #4: Version History Modal */}
@@ -2190,6 +3236,7 @@ export const App: React.FC = () => {
         isOpen={isCopilotBarOpen}
         onClose={() => setIsCopilotBarOpen(false)}
         currentXml={currentXml}
+        onGetLatestXml={async () => (await editorRef.current?.getCurrentXml()) || currentXml}
         onApplyChanges={handleCopilotApply}
       />
 
@@ -2207,6 +3254,21 @@ export const App: React.FC = () => {
         mode={simulationMode}
         onModeChange={(m) => handleToggleTrafficSimulation(m)}
         onStop={handleStopTrafficSimulation}
+        nodes={topologyNodes}
+        selectedNodeId={trafficSelectedNodeId}
+        onSelectNode={(nodeId) => handleToggleTrafficSimulation(undefined, nodeId)}
+        flowRate={trafficFlowRate}
+        onFlowRateChange={(rate) => handleToggleTrafficSimulation(undefined, undefined, rate)}
+        showBadges={trafficShowBadges}
+        onToggleBadges={() => handleToggleTrafficSimulation(undefined, undefined, undefined, !trafficShowBadges)}
+        customMetrics={trafficCustomMetrics}
+        onUpdateMetrics={(metrics) => handleToggleTrafficSimulation(undefined, undefined, undefined, undefined, metrics)}
+        xml={trafficSimBaseXml || currentXml}
+        isWhatIfSurge={trafficIsWhatIfSurge}
+        onToggleWhatIfSurge={() => handleToggleTrafficSimulation(undefined, undefined, undefined, undefined, undefined, !trafficIsWhatIfSurge)}
+        enablePackets={trafficEnablePackets}
+        onTogglePackets={() => setTrafficEnablePackets(!trafficEnablePackets)}
+        bottlenecks={surgeBottlenecks}
       />
 
       {/* Feature #4: Reverse IaC Modal */}
@@ -2228,6 +3290,7 @@ export const App: React.FC = () => {
         isOpen={isCostModalOpen}
         onClose={() => setIsCostModalOpen(false)}
         xml={currentXml}
+        onGetLatestXml={async () => (await editorRef.current?.getCurrentXml()) || currentXml}
       />
 
       {/* Icon Beautifier Preview & Select Modal */}
@@ -2238,6 +3301,8 @@ export const App: React.FC = () => {
         onApply={handleApplySelectedIcons}
         onSearchWeb={handleSearchWebIcons}
         isSearchingWeb={isSearchingWebIcons}
+        onRefresh={handleRefreshIconMatches}
+        isRefreshing={isRefreshingIcons}
       />
 
       {/* Feature #1: Chaos Engineering Blast Radius Floating Control */}
@@ -2248,6 +3313,47 @@ export const App: React.FC = () => {
         result={chaosResult}
         onSelectNode={handleSelectChaosTarget}
         onStop={handleStopChaos}
+      />
+
+      {/* Conditional Canvas Heatmaps Floating Bar */}
+      <HeatmapOverlayBar
+        isActive={activeHeatmapMode !== null}
+        mode={activeHeatmapMode}
+        result={heatmapResult}
+        onSelectMode={handleApplyHeatmap}
+        onClear={handleClearHeatmap}
+      />
+
+      {/* Stateless MADR 3.0 & ARB Sign-Off Modal */}
+      <MadrModal
+        isOpen={isMadrOpen}
+        onClose={() => setIsMadrOpen(false)}
+        xml={currentXml}
+      />
+
+      {/* Match-Day / 10x Traffic What-If Scale Modal */}
+      <WhatIfScaleModal
+        isOpen={isWhatIfOpen}
+        onClose={() => setIsWhatIfOpen(false)}
+        xml={currentXml}
+      />
+
+      {/* 1-Click Architectural Pattern Injectors Modal */}
+      <PatternInjectorModal
+        isOpen={isPatternInjectorOpen}
+        onClose={() => setIsPatternInjectorOpen(false)}
+        xml={currentXml}
+        onInjectPattern={handleInjectPattern}
+      />
+
+      {/* Step-by-Step Request Hop Debugger Bar */}
+      <RequestDebuggerBar
+        isActive={debugHops.length > 0}
+        hops={debugHops}
+        currentIndex={debugHopIndex}
+        onPrev={() => handleStepRequestDebugger(debugHopIndex - 1)}
+        onNext={() => handleStepRequestDebugger(debugHopIndex + 1)}
+        onClose={handleStopRequestDebugger}
       />
 
       {/* Feature #2: STRIDE Threat Modeling Modal */}
@@ -2270,6 +3376,7 @@ export const App: React.FC = () => {
         xml={presentationBaseXml || currentXml}
         onClose={handleStopPresentation}
         onFocusComponents={handlePresentationFocus}
+        onExportPresentation={handleExportPresentationHtml}
       />
 
       {/* Feature #2: Latency, SLA & Availability Calculator Modal */}
@@ -2280,6 +3387,25 @@ export const App: React.FC = () => {
           report={slaReport}
         />
       )}
+
+      {/* Data Flow Step Labels Modal */}
+      <FlowLabelsModal
+        isOpen={isFlowLabelsModalOpen}
+        onClose={() => setIsFlowLabelsModalOpen(false)}
+        xml={currentXml}
+        onApplyXml={handleApplyFlowLabelsXml}
+      />
+
+      {/* AI Settings & Credentials Modal */}
+      <SettingsModal
+        isOpen={isSettingsOpen}
+        onClose={() => {
+          setIsSettingsOpen(false);
+          setSettingsReason(undefined);
+        }}
+        reason={settingsReason}
+        onSaved={() => showToast('AI credentials securely encrypted and saved!')}
+      />
 
       {/* Toast Notification */}
       {toastMessage && (

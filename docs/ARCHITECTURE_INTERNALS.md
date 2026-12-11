@@ -1,6 +1,6 @@
 # 🧠 Architecture Internals & Engineering Specification
 
-This document details the internal design, communication protocols, graph algorithms, and architectural models powering **vish.al Intelligent Architecture Studio**.
+This document details the internal design, communication protocols, graph algorithms, and architectural models powering **vish.al — Intelligent Architecture Studio**.
 
 ---
 
@@ -10,7 +10,7 @@ The studio hosts the core Draw.io vector engine inside an isolated `<iframe>` po
 
 ```
 +-------------------------------------------------------------+
-|                 vish.al React Host Studio                   |
+|                   vish.al React Host Studio                 |
 |                                                             |
 |  [Tabs] [Pastel Menus] [Copilot Bar] [SLA & FinOps Modals]  |
 +------------------------------+------------------------------+

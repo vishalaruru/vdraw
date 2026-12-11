@@ -23,7 +23,7 @@
 
 ### 3. Are the exported `.drawio` files compatible with official Draw.io and VS Code?
 **Yes, 100% lossless compatibility.** 
-`vish.al Intelligent Architecture Studio` generates valid, standard Draw.io XML files. You can open them in:
+`vish.al — Intelligent Architecture Studio` generates valid, standard Draw.io XML files. You can open them in:
 * Official web [diagrams.net](https://app.diagrams.net/)
 * Draw.io Desktop Application (macOS, Windows, Linux)
 * VS Code Draw.io Extension (`hediet.vscode-drawio`)

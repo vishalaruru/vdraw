@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { sanitizeSvg } from '../services/htmlSanitizer';
 import {
   Upload,
   Sparkles,
@@ -27,6 +28,7 @@ import {
   clearDiagramCache,
   CachedDiagramEntry,
 } from '../services/diagramCache';
+import { getApiKey, setApiKey as saveEncryptedApiKey } from '../services/apiKeyService';
 
 interface ImageToDiagramModalProps {
   isOpen: boolean;
@@ -50,17 +52,15 @@ export const ImageToDiagramModal: React.FC<ImageToDiagramModalProps> = ({
 
   const [theme, setTheme] = useState<ThemePreset>('modern-indigo');
   const [insertMode, setInsertMode] = useState<'replace' | 'merge'>('replace');
-  const [apiKey, setApiKey] = useState<string>(() => {
-    const envKey =
-      (import.meta as unknown as { env?: { VITE_GEMINI_API_KEY?: string } })?.env?.VITE_GEMINI_API_KEY || '';
-    const stored = localStorage.getItem('GEMINI_API_KEY') || '';
-    if (stored.includes('AIzaSyBCdBG4Cu')) {
-      localStorage.removeItem('GEMINI_API_KEY');
-      return envKey;
-    }
-    return envKey || stored;
-  });
+  const [apiKey, setApiKey] = useState<string>('');
   const [showKeyInput, setShowKeyInput] = useState(false);
+
+  // Load encrypted API key asynchronously on mount / open
+  useEffect(() => {
+    if (isOpen) {
+      getApiKey().then((k) => setApiKey(k));
+    }
+  }, [isOpen]);
 
   const [status, setStatus] = useState<'idle' | 'analyzing' | 'success' | 'error'>('idle');
   const [statusMessage, setStatusMessage] = useState('');
@@ -247,12 +247,8 @@ export const ImageToDiagramModal: React.FC<ImageToDiagramModalProps> = ({
     onClose();
   };
 
-  const handleSaveApiKey = () => {
-    if (apiKey.trim()) {
-      localStorage.setItem('GEMINI_API_KEY', apiKey.trim());
-    } else {
-      localStorage.removeItem('GEMINI_API_KEY');
-    }
+  const handleSaveApiKey = async () => {
+    await saveEncryptedApiKey(apiKey.trim(), true);
     setShowKeyInput(false);
   };
 
@@ -560,7 +556,7 @@ export const ImageToDiagramModal: React.FC<ImageToDiagramModalProps> = ({
                 >
                   <div
                     className="w-full h-24 mb-2 rounded-lg overflow-hidden border border-slate-100 flex items-center justify-center"
-                    dangerouslySetInnerHTML={{ __html: sample.previewSvg }}
+                    dangerouslySetInnerHTML={{ __html: sanitizeSvg(sample.previewSvg) }}
                   />
                   <span className="font-semibold text-xs text-slate-800 group-hover:text-indigo-600 transition-colors">
                     {sample.name}

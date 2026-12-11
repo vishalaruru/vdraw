@@ -1,6 +1,6 @@
 # 🤝 Contributing to vish.al Studio
 
-Thank you for your interest in contributing to **vish.al Intelligent Architecture Studio**! We welcome community contributions, bug fixes, new security rules, and feature enhancements.
+Thank you for your interest in contributing to **vish.al — Intelligent Architecture Studio**! We welcome community contributions, bug fixes, new security rules, and feature enhancements.
 
 ---
 

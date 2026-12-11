@@ -1,19 +1,17 @@
 <div align="center">
 
-# 🎨 vish.al Intelligent Architecture Studio
+# 🎨 vish.al — Intelligent Architecture Studio
 
 **Turn Draw.io into a cloud-native software engineering workbench.**<br>
 *AI synthesis, FinOps cloud costing, Zero-Trust security audits, SLA reliability profiling, and reverse IaC — with zero vendor lock-in.*
 
-[![GitHub Stars](https://img.shields.io/github/stars/vishalaruru/vdraw?style=for-the-badge&logo=star&color=f59e0b&logoColor=white)](https://github.com/vishalaruru/vdraw/stargazers)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 [![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![React 19](https://img.shields.io/badge/React_19-20232A?style=for-the-badge&logo=react&logoColor=61DAFB)](https://react.dev/)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=for-the-badge)](https://github.com/vishalaruru/vdraw/pulls)
 
 <p align="center">
   <a href="#-quickstart">Quickstart</a> •
-  <a href="#-why-vdraw-comparison">Why vdraw?</a> •
+  <a href="#-why-vishal-comparison">Why vish.al?</a> •
   <a href="#-features-suite">Features Suite</a> •
   <a href="docs/EXECUTIVE_SUMMARY.html">Executive Summary (HTML)</a> •
   <a href="docs/SYSTEM_DOCUMENTATION.md">Full Technical Guide</a>
@@ -21,11 +19,7 @@
 
 ---
 
-⭐ **If you find this project exciting or useful, please give it a star on GitHub! It helps the project grow and reach more architects.**
-
----
-
-<img src="docs/screenshots/01_app_overview.png" alt="vish.al Intelligent Architecture Studio Overview" width="100%" style="border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.12);" />
+<img src="docs/screenshots/01_app_overview.png" alt="vish.al — Intelligent Architecture Studio Overview" width="100%" style="border-radius: 12px; box-shadow: 0 8px 30px rgba(0,0,0,0.12);" />
 
 </div>
 
@@ -35,7 +29,7 @@
 
 Traditional diagramming tools like standard Draw.io, Visio, or Lucidchart treat architecture diagrams as **passive drawings** — static boxes and lines with zero semantic awareness.
 
-**`vish.al Intelligent Architecture Studio`** reimagines the canvas as an **active engineering environment**:
+**`vish.al — Intelligent Architecture Studio`** reimagines the canvas as an **active engineering environment**:
 1. 📸 **Turns whiteboard photos and napkin sketches into editable diagrams** in seconds using Multimodal Gemini Vision.
 2. 🛡️ **Lints your architecture for Zero-Trust security vulnerabilities, SPOFs, and STRIDE attack vectors** with 1-click Auto-Fix.
 3. 💰 **Calculates monthly cloud bills across AWS, GCP, and Azure** right on the canvas with FinOps optimization tips.
@@ -45,9 +39,9 @@ Traditional diagramming tools like standard Draw.io, Visio, or Lucidchart treat 
 
 ---
 
-## 📊 Why vdraw? (Comparison)
+## 📊 Why vish.al? (Comparison)
 
-| Capability | Vanilla Draw.io | Lucidchart / Visio | IcePanel / Cloudcraft | 🎨 vdraw Studio |
+| Capability | Vanilla Draw.io | Lucidchart / Visio | IcePanel / Cloudcraft | 🎨 vish.al Studio |
 | :--- | :---: | :---: | :---: | :---: |
 | **Open-Source & 100% Free** | ✅ | ❌ (Expensive) | ❌ (Subscription) | **✅ MIT Licensed** |
 | **Whiteboard Photo to Editable Shapes** | ❌ | ❌ | ❌ | **✅ Multimodal AI** |
@@ -74,10 +68,14 @@ Turn unstructured inputs into enterprise diagrams without manual dragging.
 - **Vision AI Upload:** Drop whiteboard photos or architecture screenshots to extract shapes, labels, and orthogonal arrows.
 - **Conversational Draw (Copilot):** Natural language chat bar to insert nodes, add caches, or re-route network topologies.
 - **Prompt to Architecture:** Functional prompt synthesis for microservices, video streaming, ride-sharing, and FinTech pipelines.
+- **Architecture → AI Prompt (Reverse Prompt):** Reverse-engineers any diagram on canvas into an unambiguous prompt, RFC engineering specification, and Mermaid graph.
 
 <p align="center">
   <img src="docs/screenshots/08_prompt_modal.png" width="48%" style="border-radius: 8px;" />
-  <img src="docs/screenshots/02_ai_menu.png" width="48%" style="border-radius: 8px;" />
+  <img src="docs/screenshots/17_reverse_prompt_modal.png" width="48%" style="border-radius: 8px;" />
+</p>
+<p align="center">
+  <img src="docs/screenshots/18_diagram_copilot.png" width="70%" style="border-radius: 8px;" />
 </p>
 
 ---
@@ -140,6 +138,10 @@ Turn generic boxes into official cloud and vendor architectures with zero arrow 
 - **Zero Data Loss Guarantee:** 100% of arrows, orthogonal routes, and cell dockings remain completely untouched; coordinates are center-anchored (`newX = centerX - newW/2`).
 - **Interactive Preview & Select Modal:** Toggle individual components, search/filter by provider, and trigger on-demand web logo discovery.
 
+<p align="center">
+  <img src="docs/screenshots/16_icon_beautifier_modal.png" width="70%" style="border-radius: 8px;" />
+</p>
+
 ---
 
 ## 🛠️ Quickstart
@@ -170,6 +172,18 @@ Open **`http://localhost:6173`** in your browser.
 
 ---
 
+## 🚀 AWS Cloud Deployment & CI/CD
+
+`vish.al` includes production-ready **Terraform** infrastructure and **GitHub Actions** CI/CD workflows to run as a globally distributed, secure Single Page Application on AWS:
+
+- **AWS S3 + CloudFront CDN**: 100% private S3 bucket with Origin Access Control (OAC), TLS 1.3, HTTP/2, and client-side SPA routing (`index.html` fallback).
+- **Automated CI/CD**: Automatic build verification, asset sync with immutable caching, and CloudFront edge cache invalidation on push to `main`.
+- **Infrastructure as Code**: Modular Terraform configuration with optional custom domain and Route53 integration.
+
+See the complete setup guide: **[docs/DEPLOYMENT_AWS.md](docs/DEPLOYMENT_AWS.md)**.
+
+---
+
 ## ⌨️ Shortcuts & Productivity
 
 | Shortcut | Action |
@@ -189,17 +203,6 @@ Open **`http://localhost:6173`** in your browser.
 
 ---
 
-## 🤝 Contributing
-
-Contributions, bug reports, and feature requests are very welcome!
-1. Fork the Project
-2. Create your Feature Branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your Changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the Branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
----
-
 ## 📜 License
 
 Distributed under the **MIT License**. See `LICENSE` for details.
@@ -207,6 +210,6 @@ Distributed under the **MIT License**. See `LICENSE` for details.
 ---
 
 <div align="center">
-  <strong>⭐ Found this helpful? Star the repository to show your support! ⭐</strong><br>
+  <strong>vish.al — Intelligent Architecture Studio</strong><br>
   Built with ❤️ for architects, SREs, and software engineers worldwide.
 </div>

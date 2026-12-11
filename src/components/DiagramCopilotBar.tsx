@@ -7,6 +7,7 @@ interface DiagramCopilotBarProps {
   isOpen: boolean;
   onClose: () => void;
   currentXml: string;
+  onGetLatestXml?: () => Promise<string>;
   onApplyChanges: (newXml: string, summary: string) => void;
 }
 
@@ -14,6 +15,7 @@ export const DiagramCopilotBar: React.FC<DiagramCopilotBarProps> = ({
   isOpen,
   onClose,
   currentXml,
+  onGetLatestXml,
   onApplyChanges,
 }) => {
   const [instruction, setInstruction] = useState('');
@@ -39,7 +41,8 @@ export const DiagramCopilotBar: React.FC<DiagramCopilotBarProps> = ({
     setIsSuccess(null);
 
     try {
-      const { xml, explanation } = await modifyDiagramWithCopilot(currentXml, instruction);
+      const activeXml = onGetLatestXml ? await onGetLatestXml() : currentXml;
+      const { xml, explanation } = await modifyDiagramWithCopilot(activeXml, instruction);
       onApplyChanges(xml, explanation);
       setLastAction(explanation);
       setIsSuccess(true);
